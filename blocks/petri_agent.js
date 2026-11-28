@@ -11,6 +11,9 @@ const AG = {
   brain: null,   // {provider, model, think}, 空就用 AI 配置里的默认
   换: null,   // 这一轮临时换上的大脑 {provider, model}: 原来选的连断时由 引擎.换大脑 填, 一轮完就清
   disposed: false,   // 本实例已被卸载(多半是自己被热替换了)
+  完于: 0,   // 上一轮干完的时刻; 干完那一下由引擎填, 用户下一句开始跑时清
+  等人: false,   // 干完了在等你(提醒响铃靠它, 见 petri:doing)
+  叫停: false,   // 上一轮是被叫停的: 那不算「等你」, 不用提醒
 };
 const 切 = (s, n) => s.slice(0, /[\uD800-\uDBFF]/.test(s[n - 1] || '') ? n - 1 : n);   // 不截在 emoji 中间
 const 短 = (s, n) => {
@@ -1653,6 +1656,7 @@ const 引擎 = {
     const content = parts && parts.length ? [{ type: 'text', text: text || '' }].concat(parts) : text;
     if (AG.busy) return 接着 || 引擎.interject(content);
     AG.busy = true;   // 先立"忙"再等别的: 不然两句连发开出两轮
+    AG.等人 = false; AG.叫停 = false;   // 人开口了, 提醒块该闭嘴了
     const 放锁 = await 引擎.锁(AG.sid);
     if (!放锁) {
       AG.busy = false;
@@ -1727,6 +1731,9 @@ const 引擎 = {
       AG.live.text = '';
       AG.live.t0 = 0;
       骨架.setBusy(false);
+      // 干完了: 若非叫停, 立「等人」标志, 让提醒块知道该吭一声了
+      if (!引擎.stopped) { AG.完于 = Date.now(); AG.等人 = true; }
+      AG.叫停 = false;
       await 会话.save().catch(e => 骨架.status('存盘失败: ' + e.message));
       if (!AG.disposed) await ctx.kv.del('chat.running').catch(() => { });   // 被替换的不清: 新实例靠它接着跑
       await 放锁();
@@ -1737,6 +1744,8 @@ const 引擎 = {
   stop(reason) { // 被替换时不掐正在跑的工具: 多半就是换掉自己的那次写入
     if (!AG.busy) return;
     引擎.stopped = true;
+    AG.叫停 = true;      // 叫停不是「干完了等你看」, 不提醒
+    AG.等人 = false;
     引擎.原因 = reason || '用户停止';
     if (引擎.abort) { try { 引擎.abort.abort(); } catch (e) { } }
     if (引擎.叫停 && !AG.disposed) 引擎.叫停();
@@ -3440,6 +3449,13 @@ Object.entries({ open: '切会话', remove: '删会话', clear: '清空', create
   引用.放(String(a.name || '卡片'), a.text, 'text/plain', true);
   return true;
 }, '往 agent 输入框上方放一张卡片, 人补一句再发', { text: 'string', name: 'string?' });
+登记('agent.now', () => ({
+  忙: AG.busy,
+  等人: !!AG.等人 && !AG.busy,
+  完于: AG.完于 || 0,
+  在办: AG.busy && 通话.在办 ? 通话.在办() : '',
+  后台在跑: (工人.跑着 ? 工人.跑着.size : 0),
+}), 'agent 现在在忙吗: 忙(在跑)、等人(干完了在等你回话)、完于(完成时刻)、在办(在干什么)、后台在跑(还有几个 worker)', {});
 登记('agent.open', () => { 骨架.expand(true); return true; }, '展开 agent 对话栏, 光标放进输入框', {});
 登记('agent.compact', async () => ({ ok: await 手压(), why: 引擎.没压 }), '手动压缩当前会话: 回 {ok, why(没压成的原因)}', {});
 登记('agent.prompt', async () => { // 和引擎每轮做的一样: 先拿工具表(目录跟着它), 再拼系统提示
