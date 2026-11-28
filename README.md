@@ -35,7 +35,7 @@ git add -A && git commit -m "..." && git push
 
 ---
 
-# 一种理想的软件范式：从 Colony 说起
+# 一种理想的软件范式——类 Colony AI 项目的前景前瞻
 
 ## 序言：一切皆映射
 
