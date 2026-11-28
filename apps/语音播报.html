@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>语音播报</title>
+<meta name="description" content="把文字读出声：输入或粘贴文字点朗读，可选音色、语速、语调；开着自动播报时，agent 推过来的话会自动念出来。" />
+<style>
+  :root{--bg:#0f1218;--card:#171d27;--card2:#1d2531;--line:#28313f;--txt:#e6ebf3;--dim:#8a94a6;--acc:#4c8dff;--ok:#35c48b}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1100px 520px at 15% -10%,#1c2942,transparent),var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif;display:flex;flex-direction:column;height:100%;overflow:hidden}
+  header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
+  header .sp{flex:1}
+  .pill{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;user-select:none}
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:#4b5566;transition:.2s}
+  .pill.on{color:var(--txt);border-color:#2f5b9e}
+  .pill.on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  main{padding:16px 18px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
+  textarea{flex:1;min-height:110px;resize:none;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:14px;font:inherit;line-height:1.7;outline:none}
+  textarea:focus{border-color:#2f5b9e}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  select,button{font:inherit;color:var(--txt);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;outline:none}
+  select{max-width:300px}
+  select optgroup{color:var(--dim);font-size:12px}
+  select option{color:var(--txt);background:var(--card2)}
+  button{cursor:pointer;transition:.15s}
+  button:hover{border-color:#3a4a61}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(180deg,#4d92ff,#3a72d8);border-color:#3a72d8;font-weight:600;padding:9px 22px}
+  button.ghost{background:transparent}
+  .sl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim)}
+  input[type=range]{width:110px;accent-color:var(--acc)}
+  .state{font-size:12px;color:var(--dim);margin-left:auto;display:flex;align-items:center;gap:6px}
+  .state b{color:var(--ok);font-weight:600}
+  section.hist{border-top:1px solid var(--line);padding:10px 18px 14px;max-height:34%;display:flex;flex-direction:column;min-height:0}
+  section.hist .t{font-size:12px;color:var(--dim);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+  .list{overflow:auto;display:flex;flex-direction:column;gap:6px}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:13px;color:#c8d2e2;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:.15s}
+  .item:hover{background:var(--card2);border-color:#3a4a61}
+  .empty{font-size:12px;color:#5c6675}
+  .warn{font-size:12px;color:#e0a33a;display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔊 语音播报</h1>
+  <span class="sp"></span>
+  <div class="pill" id="autoPill" title="开着时，agent 推过来的话会自动念出来"><span class="dot"></span>自动播报</div>
+</header>
+<main>
+  <textarea id="text" placeholder="粘贴或输入要念的文字…"></textarea>
+  <div class="row">
+    <button class="primary" id="play">朗读</button>
+    <button id="pause">暂停</button>
+    <button id="stop" class="ghost">停止</button>
+    <span class="state" id="state">待命</span>
+  </div>
+  <div class="row">
+    <select id="voice"></select>
+    <span class="sl">语速<input type="range" id="rate" min="0.5" max="2" step="0.05" value="1"><span id="rateV">1.0</span></span>
+    <span class="sl">语调<input type="range" id="pitch" min="0.5" max="1.6" step="0.05" value="1"><span id="pitchV">1.0</span></span>
+  </div>
+  <div class="warn" id="warn">这台机器没报出可用的语音音色，可能念不出声。</div>
+</main>
+<section class="hist">
+  <div class="t">最近念过的 <span id="clear" style="cursor:pointer;color:#5c6675">清空</span></div>
+  <div class="list" id="list"><div class="empty">还没有</div></div>
+</section>
+<script>
+(function(){
+  const synth = window.speechSynthesis;
+  const $ = s => document.querySelector(s);
+  const elText=$('#text'), elVoice=$('#voice'), elRate=$('#rate'), elPitch=$('#pitch'), elState=$('#state'), elList=$('#list'), elPill=$('#autoPill'), elWarn=$('#warn');
+  let voices=[], cfg={voice:'', rate:1, pitch:1, auto:false}, hist=[], seen=0, q=[], paused=false;
+
+  const store = { async get(k,d){ try{ const v= await colony.store.get({key:k}); return (v===undefined||v===null)?d:v; }catch(e){ return d; } },
+                  async set(k,v){ try{ await colony.store.set({key:k, value:v}); }catch(e){} } };
+
+  function setState(t, busy){ elState.innerHTML = busy? '<b>'+t+'</b>' : t; }
+
+  function fillVoices(){
+    voices = (synth.getVoices()||[]).slice();
+    if(!voices.length){ elWarn.style.display='block'; return; }
+    elWarn.style.display='none';
+    const good = v => /compact|premium|enhanced|neural/i.test(v.voiceURI) || /[\u4e00-\u9fa5]/.test(v.name);
+    const dedupe = arr => { const s=new Set(), out=[]; arr.forEach(v=>{ const k=v.name+'|'+v.lang; if(!s.has(k)){ s.add(k); out.push(v); } }); return out; };
+    const zh = voices.filter(v=>/^zh/i.test(v.lang));
+    const groups = [
+      ['中文 · 推荐', dedupe(zh.filter(good))],
+      ['中文 · 其他', dedupe(zh.filter(v=>!good(v)))],
+      ['外语', dedupe(voices.filter(v=>!/^zh/i.test(v.lang)))]
+    ];
+    elVoice.innerHTML='';
+    const all=[];
+    groups.forEach(g=>{
+      const label=g[0], list=g[1];
+      if(!list.length) return;
+      const og=document.createElement('optgroup'); og.label=label;
+      list.forEach(v=>{
+        all.push(v);
+        const o=document.createElement('option');
+        o.value=v.voiceURI; o.textContent=v.name+' · '+v.lang;
+        og.appendChild(o);
+      });
+      elVoice.appendChild(og);
+    });
+    const pick = cfg.voice && all.some(v=>v.voiceURI===cfg.voice) ? cfg.voice : (all[0] && all[0].voiceURI);
+    if(pick){ elVoice.value=pick; cfg.voice=pick; }
+  }
+
+  function splitChunks(t){
+    const parts = t.replace(/\r/g,'').split(/(?<=[。！？!?；;…\n])/).map(s=>s.trim()).filter(Boolean);
+    const out=[]; let buf='';
+    const push=s=>{ let x=s; while(x.length>110){ out.push(x.slice(0,110)); x=x.slice(110); } return x; };
+    (parts.length?parts:[t]).forEach(p=>{
+      if(p.length>110){ if(buf){ out.push(buf); buf=''; } const rest=push(p); if(rest) buf=rest; return; }
+      if((buf+p).length>110 && buf){ out.push(buf); buf=p; } else buf+=p;
+    });
+    if(buf) out.push(buf);
+    return out.length?out:[t];
+  }
+
+  function next(){
+    if(!q.length){ setState('待命'); return; }
+    const chunk=q.shift();
+    const u=new SpeechSynthesisUtterance(chunk);
+    const v=voices.find(x=>x.voiceURI===cfg.voice);
+    if(v) u.voice=v;
+    u.lang = v? v.lang : 'zh-CN';
+    u.rate=cfg.rate; u.pitch=cfg.pitch;
+    u.onstart=()=>setState('在念…', true);
+    u.onend=()=>{ if(!paused) next(); };
+    u.onerror=()=>{ if(!paused) next(); };
+    try{ synth.speak(u); }catch(e){ setState('念不出来: '+e.message); }
+  }
+
+  function play(text, fromAuto){
+    text=(text||'').trim(); if(!text) return;
+    if(!voices.length) fillVoices();
+    synth.cancel(); paused=false; $('#pause').textContent='暂停';
+    q = splitChunks(text); next();
+    if(!fromAuto) addHist(text);
+    if(fromAuto){ elText.value = text; }
+  }
+
+  function addHist(text){
+    hist = [text].concat(hist.filter(h=>h!==text)).slice(0,20);
+    store.set('hist', hist); renderHist();
+  }
+  function renderHist(){
+    elList.innerHTML='';
+    if(!hist.length){ elList.innerHTML='<div class="empty">还没有</div>'; return; }
+    hist.forEach(h=>{
+      const d=document.createElement('div'); d.className='item'; d.textContent=h;
+      d.onclick=()=>{ elText.value=h; play(h); };
+      elList.appendChild(d);
+    });
+  }
+
+  $('#play').onclick=()=>{ if(paused){ synth.resume(); paused=false; $('#pause').textContent='暂停'; return; } play(elText.value); };
+  $('#pause').onclick=()=>{
+    if(!synth.speaking && !synth.pending && !paused) return;
+    if(paused){ synth.resume(); paused=false; $('#pause').textContent='暂停'; setState('在念…', true); }
+    else { synth.pause(); paused=true; $('#pause').textContent='继续'; setState('已暂停'); }
+  };
+  $('#stop').onclick=()=>{ q=[]; paused=false; $('#pause').textContent='暂停'; synth.cancel(); setState('待命'); };
+  $('#clear').onclick=()=>{ hist=[]; store.set('hist',[]); renderHist(); };
+  elVoice.onchange=()=>{ cfg.voice=elVoice.value; store.set('cfg',cfg); };
+  elRate.oninput=()=>{ cfg.rate=+elRate.value; $('#rateV').textContent=cfg.rate.toFixed(1); store.set('cfg',cfg); };
+  elPitch.oninput=()=>{ cfg.pitch=+elPitch.value; $('#pitchV').textContent=cfg.pitch.toFixed(1); store.set('cfg',cfg); };
+  elPill.onclick=()=>{ cfg.auto=!cfg.auto; elPill.classList.toggle('on',cfg.auto); store.set('cfg',cfg); if(cfg.auto) poll(); };
+
+  async function poll(){
+    const v = await store.get('inbox', null);
+    if(v && typeof v==='object' && v.at && v.at!==seen){
+      if(seen) { /* 新消息 */ }
+      seen=v.at;
+      if(cfg.auto && v.text) play(v.text, true);
+      else if(!cfg.auto && v.text) { elText.value=v.text; setState('agent 推来一条，点朗读'); }
+    }
+  }
+
+  (async function init(){
+    const c = await store.get('cfg', null); if(c&&typeof c==='object') cfg=Object.assign(cfg,c);
+    hist = await store.get('hist', []); if(!Array.isArray(hist)) hist=[];
+    elRate.value=cfg.rate; $('#rateV').textContent=(+cfg.rate).toFixed(1);
+    elPitch.value=cfg.pitch; $('#pitchV').textContent=(+cfg.pitch).toFixed(1);
+    elPill.classList.toggle('on', !!cfg.auto);
+    renderHist(); fillVoices();
+    if(synth.addEventListener) synth.addEventListener('voiceschanged', fillVoices);
+    else synth.onvoiceschanged = fillVoices;
+    setTimeout(fillVoices, 400);
+    if(!elText.value) elText.value='你好，我是 Colony 的语音播报。把文字放进来，我念给你听。';
+    setInterval(poll, 1500);
+  })();
+
+  window.pick = function(x,y){
+    const t=document.elementFromPoint(x,y); if(!t) return '';
+    if(t.id==='text') return '文字输入框，要念的内容写这里';
+    if(t.closest('#play')) return '朗读按钮';
+    if(t.closest('#pause')) return '暂停/继续';
+    if(t.closest('#stop')) return '停止';
+    if(t.id==='voice') return '音色选择';
+    if(t.id==='rate') return '语速滑块';
+    if(t.id==='pitch') return '语调滑块';
+    if(t.closest('#autoPill')) return '自动播报开关';
+    if(t.classList.contains('item')) return '历史记录，点一下重念：'+t.textContent.slice(0,30);
+    return (t.textContent||'').slice(0,40);
+  };
+})();
+</script>
+</body>
+</html>
