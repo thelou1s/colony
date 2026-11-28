@@ -9,10 +9,12 @@
 // ↦ 借 stem 的 键值库
 // ═ 宠物 ═
 const 宠 = {
-  开: true, 位: null, 根: null, 泡: null, 泡钟: 0, 拖: null, 移过: false,
+  开: true, 位: null, 根: null, 泡: null, 泡钟: 0, 拖: null, 移过: false, 长钟: 0, 按于: 0,
+  双击于: 0, 单机钟: 0,
   话: ['我在光合作用…', '你好呀', '要不要摸摸我', '这界面真好看',
     '我是蓝藻，地球上最早会产氧的家伙', '点我干嘛，痒', '今天光线不错', '飘着最舒服了',
     '别关我呀', '我在这里泡了好几亿年了'],
+  招呼: ['来啦，说吧', '我在，你说', '嗯？想聊点什么', '说吧，我听着呢', '来了来了，我听着'],
   样式: `#colony-pet{position:fixed;top:12px;right:18px;z-index:2147483000;pointer-events:none;
   -webkit-user-select:none;user-select:none;filter:drop-shadow(0 10px 22px rgba(24,200,160,.34))}
   #colony-pet svg{display:block;pointer-events:auto;cursor:grab;overflow:visible;
@@ -219,6 +221,7 @@ function 定状(s) {
   d.classList.toggle('cb-listen', s === 'listen');
   d.classList.toggle('cb-think', s === 'think');
   d.classList.toggle('cb-speak', s === 'speak');
+  if (聊.开声中) return;   // 开场那句还没念完, 气泡不要盖掉它
   if (s === 'listen') 说('我在听…', true);
   else if (s === 'think') 说('嗯…', true);
 }
@@ -284,7 +287,21 @@ function 拖完() {
   } else if (长按了) {
     // 长按那一刻已经开了聊, 抬手不做事
   } else if (!拖了) {
-    聊.会 ? 关聊() : 说(宠.话[Math.floor(Math.random() * 宠.话.length)]);
+    // 双击 = 开聊/挂断, 和长按一模一样; 单击得等 380 毫秒确认没有第二下再说话,
+    // 不然后两下都想开聊, 而第一下已经先冒了句闲话
+    if (聊.会 || 聊.外) { 关聊(); return; }
+    const 今回 = Date.now(), 距上次 = 今回 - 宠.双击于;
+    clearTimeout(宠.单机钟);
+    if (距上次 < 380) {
+      宠.双击于 = 0;              // 第二下用掉了, 第三下重新算
+      开聊();
+      return;
+    }
+    宠.双击于 = 今回;
+    宠.单机钟 = setTimeout(() => {
+      宠.双击于 = 0;
+      说(宠.话[Math.floor(Math.random() * 宠.话.length)]);
+    }, 380);
   }
 }
 
@@ -310,9 +327,57 @@ function 看(ev) {
 const 聊 = {
   会: null, 放: null, 量: null, 样: null, 近: [0, 0, 0, 0], 在放: new Set(),
   收: [], 前: [], 说着: false, 停: 0, 长: 0, 尾: 0, 它: '', 新: true, 状: 'idle', 错: '', 门: 0.012, 响: 0,
-  流: null, 麦错: '', 节次: 0,
+  流: null, 麦错: '', 节次: 0, 外: false, 声: null, 开声中: false, 声钟: 0,
 };
 function 短句(s) { s = String(s || ''); return s.length > 46 ? s.slice(0, 46) + '…' : s; }
+// 走 agent 的语音: 它自己开麦、自己断句、自己调 agent_do, 办完自己念。
+// 宠物这边的活只是「看着它的状态切动效」: 轮询 agent.voiceState,
+// 它说就嘴张合、它听就冒波纹, 并把它说的话同步到气泡里
+// 播它的开场那句话: 气泡里出字, 同时也真念出来(TTS)。
+// 双击/长按本身就是手势, 这一瞬建好的音频上下文能出声, 念的时候嘴会张合
+async function 播话(t) {
+  说(t, true);
+  聊.开声中 = true;
+  clearTimeout(聊.声钟);
+  聊.声钟 = setTimeout(() => { 聊.开声中 = false; }, 6000);   // 兜底: 念不出来也别把状态永远卡住
+  try {
+    const r = await ctx.call('ai.speak', { text: t });
+    if (!r || !r.data) return;
+    const 放 = 热放();
+    const bin = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+    const buf = await 放.decodeAudioData(bin.buffer.slice(0));
+    const 源 = 放.createBufferSource();
+    源.buffer = buf;
+    源.connect(放.destination);
+    if (聊.声) { try { 聊.声.stop(); } catch (e) { } }
+    聊.声 = 源;
+    定状('speak');
+    源.onended = () => {
+      if (聊.声 !== 源) return;
+      聊.声 = null;
+      聊.开声中 = false;
+      clearTimeout(聊.声钟);
+      if (聊.状 === 'speak' && !聊.会 && !聊.外) 定状('idle');
+      else if (聊.会 || 聊.外) 定状('listen');
+    };
+    源.start();
+  } catch (e) { /* 念不出来就只留着气泡, 不影响接下来说话 */ }
+}
+function 用agent() {
+  聊.外 = true;
+  定状('think');
+  let 上次它 = '';
+  const 钟 = setInterval(async () => {
+    if (!聊.外) return;
+    let s;
+    try { s = await ctx.call('agent.voiceState', {}); } catch (e) { 关聊('agent 那边断了'); return; }
+    if (!s || !s.通着) { 关聊('聊到这儿，长按我再聊'); return; }
+    定状(s.在说 ? 'speak' : 'listen');
+    const 它 = String(s.它 || '').trim();
+    if (它 && 它 !== 上次它) { 上次它 = 它; 说(它, true); }
+  }, 400);
+  聊.收.push(() => clearInterval(钟));
+}
 // 麦克风提前要: 授权弹窗和握手都在按住那一瞬发起, 0.55 秒后直接拿来用。
 // 拒绝/没有设备就记下来, 开聊时直接报给人看, 不让人干等
 function 热麦() {
@@ -340,7 +405,19 @@ function 热放() {
   return 聊.放;
 }
 function 关聊(为什么) {
+  // 走 agent 的那条路: 挂断得让 agent 去做, 它才清得干净
+  if (聊.外) {
+    聊.外 = false;
+    聊.收.forEach(f => { try { f(); } catch (e) { } });
+    聊.收 = [];
+    ctx.call('agent.voice', { on: false }).catch(() => { });
+    定状('idle');
+    宠.根 && 宠.根.classList.remove('cb-listen', 'cb-speak', 'cb-think');
+    if (为什么) { 聊.错 = 为什么; 说(为什么, false); }
+    return true;
+  }
   const 在聊 = !!(聊.会 || 聊.收.length);
+  if (聊.声) { try { 聊.声.stop(); } catch (e) { } 聊.声 = null; }
   聊.收.forEach(f => { try { f(); } catch (e) { } });
   聊.收 = [];
   try { 聊.会 && 聊.会.关(); } catch (e) { }
@@ -357,11 +434,19 @@ function 关聊(为什么) {
   return 在聊;
 }
 async function 开聊() {
-  if (聊.会) { 关聊(); return false; }
+  if (聊.会 || 聊.外) { 关聊(); return false; }
   建();
   聊.错 = ''; 聊.响 = 0;
+  // 开头先把宠物自己的一句话念出来: 双击/长按后立刻有回应, 不用干等接通
+  const 开声 = 宠.招呼[Math.floor(Math.random() * 宠.招呼.length)];
+  播话(开声);
+  // 先走 agent 自己的语音(带 agent_do 工具、能办事、办完会念), 宠物只是它的脸。
+  // 只有 agent 块不在场时才退回自己那套纯聊天。
+  try {
+    const r = await ctx.call('agent.voice', { on: true });
+    if (r && r.通着) { 用agent(); return true; }
+  } catch (e) { /* agent 块不在, 退回自己的双工 */ }
   定状('think');
-  说('接通中…', true);
   try {
     const 放 = 聊.放 = 热放();
     await new Promise(r => setTimeout(r, 120));   // 给它一瞬跑起来
@@ -486,10 +571,11 @@ const 登 = (path, fn, desc, schema) => ctx.provide(path, fn, { desc, schema, fr
   '让蓝藻说一句话(气泡弹在它旁边, 3 秒后自己消失)', { text: 'string' });
 登('pet.talk', a => {
   if (a && a.stop) return { 在聊: 关聊() && false };
-  if (聊.会) return { 在聊: true };
+  if (聊.会 || 聊.外) return { 在聊: true, 说明: '已经在聊了, 再调一次就是挂断' };
   开聊();
   return { 在聊: true, 说明: '正在接通, 用 pet.state 看 状' };
-}, '让它开语音对话(长按它就是这条)或挂断: {stop:true} 挂断; 走 ai.realtime, 要有一家选了双工模型',
+}, '让它开语音对话(长按它就是这条)或挂断: {stop:true} 挂断; '
+  + '有 agent 块时走 agent 自己的语音(能办事), 没 agent 才退回纯聊天',
   { stop: 'boolean?' });
 // ═ 装配 ═
 // 开机接上位置和开关; 鼠标动就跟着看; 页面尺寸变了把气泡重新贴一下

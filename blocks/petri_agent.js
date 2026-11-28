@@ -2575,6 +2575,7 @@ const 通话 = {
     };
     通话.挂 = why => {
       通话.挂 = 通话.告 = null;
+      通话.态 = null;
       收.forEach(f => { try { f(); } catch (e) { } });
       会 = null;
       骨架.$('agent-call').classList.remove('on');
@@ -2582,6 +2583,9 @@ const 通话 = {
       if (why) 骨架.status(why);
     };
     骨架.$('agent-call').classList.add('on');
+    // 状态给外部看(宠物的动效靠它切): 通着没、它在说没、它在听没
+    通话.态 = () => ({ 通着: !!会, 在说: !!(说着 || 在放.size || 静), 在听: !!会 && !说着 && !在放.size && !静,
+      你: 你 || '', 它: 它 || '' });
     字幕();
     try {
       if (!await 语音.厂('realtime')) throw new Error('还没有哪家选了双工模型, 点 ⚙ 在「双工」一行选一个');
@@ -2690,6 +2694,20 @@ const 通话 = {
       + ' 回带时间的记录: 听写、它说的、调的工具、转给 agent 的。默认不放声(sound: true 放)、不真交给 agent(real: true 交)',
       { lines: 'string[]', voice: 'string?(模拟用户的 TTS 音色)', wait: 'number?(每句最多等它答几秒, 默认 20)',
         sound: 'boolean?', real: 'boolean?' });
+    // 给别的块当「耳朵和嘴」用: 宠物长按走的就是这条, 这样它说的活真进 agent 引擎, 办完也真会念
+    登记('agent.voice', a => {
+      if (a && a.on === false) {
+        const 通着 = !!通话.挂;
+        if (通话.挂) 通话.挂('');
+        return { 通着: false, 说明: 通着 ? '已挂断' : '本来就没通' };
+      }
+      if (通话.挂) return { 通着: true };
+      通话.拨();
+      return { 通着: true, 说明: '正在接通, 用 agent.voiceState 看 在听 还是 在说' };
+    }, '开或关 agent 的语音通话(宠物长按走的就是这条): {on:true} 拨通, {on:false} 挂断;'
+      + ' 通着时用户说的话会真交给 agent 办, 办完念给他听', { on: 'boolean?' });
+    登记('agent.voiceState', () => 通话.态 ? 通话.态() : { 通着: false, 在说: false, 在听: false, 你: '', 它: '' },
+      '语音通话现在的状态: 通着没有、它是不是在说、是不是在听、你和它各说了什么', {});
     if (!骨架.dock) return;
     大脑选择.设.类.push('realtime');
     引擎.完.push(() => 通话.告 && 通话.告());
