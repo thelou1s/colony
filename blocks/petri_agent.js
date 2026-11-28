@@ -61,7 +61,14 @@ border:var(--bd2);cursor:grab;background:rgba(0,0,0,.72);backdrop-filter:blur(14
 justify-content:center;font-size:22px;transition:transform .15s;user-select:none}
 #agent-dock.collapsed:hover{transform:scale(1.08);border-color:var(--a)}
 #agent-dock.collapsed.dragging{cursor:grabbing;transition:none}
-#agent-dock.collapsed>*:not(.ag-fab){display:none}#agent-dock.expanded .ag-fab{display:none}
+#agent-dock.collapsed>*:not(.ag-fab){display:none}
+/* 展开时球不消失, 浮在面板外侧当把手: 点它收起, 收起时点它展开 —— 同一个按钮来回切 */
+#agent-dock.expanded .ag-fab{display:flex;position:fixed;width:44px;height:44px;z-index:131;
+border-radius:50%;border:var(--bd2);background:rgba(0,0,0,.66);backdrop-filter:blur(14px);
+align-items:center;justify-content:center;font-size:19px;cursor:pointer;
+box-shadow:0 2px 14px rgba(0,0,0,.42);transition:transform .15s,border-color .15s;user-select:none}
+#agent-dock.expanded .ag-fab:hover{transform:scale(1.08);border-color:var(--a)}
+#agent-dock.ag-solo .ag-fab{display:none}
 #agent-dock.expanded.ag-bottom{bottom:0;left:0;right:0;height:var(--dock-h,420px);border-top:var(--bd)}
 #agent-dock.expanded.ag-right{top:0;bottom:0;right:0;width:var(--dock-w,420px);border-left:var(--bd)}
 #agent-grip{position:absolute;z-index:1}.ag-bottom #agent-grip{top:-3px;left:0;right:0;height:8px;
@@ -179,6 +186,8 @@ const 骨架 = {
   onStop: null,   // () => void
   onZip: null,   // () => void, 压缩键
   statusT: null,
+  刚拖过: 0,   // 上次拖动结束的时刻: 拖完松手那一下不该被当成点击
+
   $: id => ctx.root && ctx.root.querySelector('#' + id),
   听(ev, fn) {
     document.addEventListener(ev, fn);
@@ -218,11 +227,25 @@ const 骨架 = {
     d.style.right = on ? '' : p.fabR + 'px';
     d.style.setProperty('--dock-h', 骨架.独 ? '100vh' : p.h + 'px');
     d.style.setProperty('--dock-w', p.w + 'px');
+    骨架.摆球();
+  },
+  摆球() {   // 展开时球浮在面板外侧, 收起时球就是 dock 本身
+    const f = 骨架.$('agent-dock') && 骨架.$('agent-dock').querySelector('.ag-fab'), p = 骨架.pos;
+    if (!f) return;
+    if (!骨架.open) { f.style.right = f.style.bottom = ''; return; }
+    if (p.side === 'right') {   // 面板贴右: 球放在它左边
+      f.style.right = Math.min(p.w + 10, innerWidth - 60) + 'px';
+      f.style.bottom = Math.min(p.fabB, innerHeight - 60) + 'px';
+    } else {                    // 面板贴底: 球放在它上面(面板拉得再高也别把它挤出屏幕)
+      f.style.right = Math.min(p.fabR, innerWidth - 60) + 'px';
+      f.style.bottom = Math.min(p.h + 10, innerHeight - 60) + 'px';
+    }
   },
   keep: () => ctx.kv.set('agent.dock', 骨架.pos),
-  expand(on) {
-    骨架.open = 骨架.pos.open = !!on || !!骨架.独;
-    骨架.keep();
+  expand(on, 不记) {   // 不记: 这次开合是程序自己做的(接力/放引用), 别覆盖用户选的收起状态
+    骨架.open = !!on || !!骨架.独;
+    if (!不记) 骨架.pos.open = 骨架.open;
+    if (!不记) 骨架.keep();
     骨架.apply();
     if (!on) return;
     const c = 骨架.$('agent-convo');
@@ -301,8 +324,11 @@ const 骨架 = {
   wire() {
     const d = 骨架.dock, p = 骨架.pos, $ = 骨架.$, ta = $('agent-input');
     let s = null;   // 按下那一刻的位置或大小, 移动量都相对它算
-    骨架.拖(d, () => {
-      if (骨架.open) return false;   // 展开着不是在拖球, 别动 s: 它这时是拉边条记的大小
+    // 球: 按下-松手没挪动 = 点一下(收起/展开来回切), 挪动了 = 拖位置。
+    // 收起时整块 dock 就是这个球; 展开时球浮在面板外侧(fixed)。两种都按同一套走,
+    // 不能靠 click 事件 —— pointerdown 里 setPointerCapture/preventDefault 会让浏览器不发 click。
+    骨架.拖(d, e => {
+      if (骨架.open && !(e.target.closest && e.target.closest('.ag-fab'))) return false;   // 展开时只有按在球上才算
       s = { b: p.fabB, r: p.fabR };
       return true;
     }, (dx, dy) => {
@@ -312,8 +338,8 @@ const 骨架 = {
       骨架.apply();
     }, moved => {
       d.classList.remove('dragging');
-      if (moved) 骨架.keep();
-      else 骨架.expand(true);
+      if (moved) 骨架.keep();                       // 拖完松手: 只记位置, 不算点击
+      else if (!骨架.独) 骨架.expand(!骨架.open);    // 没挪动: 开合
     });
     骨架.拖($('agent-grip'), () => {
       s = { h: p.h, w: p.w };
@@ -1521,7 +1547,8 @@ const 引擎 = {
     await 会话.load();
     const last = AG.hist[AG.hist.length - 1];
     if (r.sid !== AG.sid || !last) return;
-    if (Date.now() - (last.at || 0) < 120000) { 骨架.expand(true); return 引擎.run(null, null, true); }
+    // 接着跑, 但不抢着把面板打开: 用户收起了就该保持收起(只在状态栏提一句)
+    if (Date.now() - (last.at || 0) < 120000) { 骨架.status('接着把上次没跑完的那轮做完'); return 引擎.run(null, null, true); }
     引擎.记('上次那一轮没做完, 说"继续"就接着做');
     await 会话.save();
   },
@@ -2754,6 +2781,7 @@ const 通话 = {
 //   写了告诉用户改了哪块哪条。用户说「复盘」: 能复用的做法写成技能, 稳定的偏好写进 agent.memory, 没做完的写进会话备忘。
 // 【新块】新做一个块、写它的清单时: 清单要写 caps, 列这块登记的能力路径头一截(ctx.provide('天气.查') 写 ["天气"]);
 //   不写就只认 id 最后一截, 头一截不是它的能力只记在它自己名下, 页面和别的块调不到。
+// 【停靠栏开合】用户说「点这个按钮应该收起/再点展开」「记住位置」: 改 骨架段里 .ag-fab 的点击(expand(!open)) + 样式段让 expanded 时球 still display:flex 且 position:fixed, 由 骨架.摆球() 贴面板外侧摆; 位置存 kv 的 agent.dock(fabB/fabR/side/h/w/open)。拖完松手那一下不算点击(刚拖过 400ms 内忽略), 否则一拖就展开。
 // ═ 自报 ═
 // 你说要做什么, 它就用看、写、改、跑替你去做: 各块的能力它都能调, 块和小应用的源码它也能改
 // 数据 {"prefix": "chat.running", "label": "正在跑的记号", "kind": "state", "edit": "agent 对话栏"}

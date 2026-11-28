@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"baffa406d9397ea6","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:pet","version":1},{"id":"petri:doing","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"ceb9fdaeb14b5ee2","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -4415,7 +4415,14 @@ border:var(--bd2);cursor:grab;background:rgba(0,0,0,.72);backdrop-filter:blur(14
 justify-content:center;font-size:22px;transition:transform .15s;user-select:none}
 #agent-dock.collapsed:hover{transform:scale(1.08);border-color:var(--a)}
 #agent-dock.collapsed.dragging{cursor:grabbing;transition:none}
-#agent-dock.collapsed>*:not(.ag-fab){display:none}#agent-dock.expanded .ag-fab{display:none}
+#agent-dock.collapsed>*:not(.ag-fab){display:none}
+/* 展开时球不消失, 浮在面板外侧当把手: 点它收起, 收起时点它展开 —— 同一个按钮来回切 */
+#agent-dock.expanded .ag-fab{display:flex;position:fixed;width:44px;height:44px;z-index:131;
+border-radius:50%;border:var(--bd2);background:rgba(0,0,0,.66);backdrop-filter:blur(14px);
+align-items:center;justify-content:center;font-size:19px;cursor:pointer;
+box-shadow:0 2px 14px rgba(0,0,0,.42);transition:transform .15s,border-color .15s;user-select:none}
+#agent-dock.expanded .ag-fab:hover{transform:scale(1.08);border-color:var(--a)}
+#agent-dock.ag-solo .ag-fab{display:none}
 #agent-dock.expanded.ag-bottom{bottom:0;left:0;right:0;height:var(--dock-h,420px);border-top:var(--bd)}
 #agent-dock.expanded.ag-right{top:0;bottom:0;right:0;width:var(--dock-w,420px);border-left:var(--bd)}
 #agent-grip{position:absolute;z-index:1}.ag-bottom #agent-grip{top:-3px;left:0;right:0;height:8px;
@@ -4533,6 +4540,8 @@ const 骨架 = {
   onStop: null,   // () => void
   onZip: null,   // () => void, 压缩键
   statusT: null,
+  刚拖过: 0,   // 上次拖动结束的时刻: 拖完松手那一下不该被当成点击
+
   $: id => ctx.root && ctx.root.querySelector('#' + id),
   听(ev, fn) {
     document.addEventListener(ev, fn);
@@ -4572,11 +4581,25 @@ const 骨架 = {
     d.style.right = on ? '' : p.fabR + 'px';
     d.style.setProperty('--dock-h', 骨架.独 ? '100vh' : p.h + 'px');
     d.style.setProperty('--dock-w', p.w + 'px');
+    骨架.摆球();
+  },
+  摆球() {   // 展开时球浮在面板外侧, 收起时球就是 dock 本身
+    const f = 骨架.$('agent-dock') && 骨架.$('agent-dock').querySelector('.ag-fab'), p = 骨架.pos;
+    if (!f) return;
+    if (!骨架.open) { f.style.right = f.style.bottom = ''; return; }
+    if (p.side === 'right') {   // 面板贴右: 球放在它左边
+      f.style.right = Math.min(p.w + 10, innerWidth - 60) + 'px';
+      f.style.bottom = Math.min(p.fabB, innerHeight - 60) + 'px';
+    } else {                    // 面板贴底: 球放在它上面(面板拉得再高也别把它挤出屏幕)
+      f.style.right = Math.min(p.fabR, innerWidth - 60) + 'px';
+      f.style.bottom = Math.min(p.h + 10, innerHeight - 60) + 'px';
+    }
   },
   keep: () => ctx.kv.set('agent.dock', 骨架.pos),
-  expand(on) {
-    骨架.open = 骨架.pos.open = !!on || !!骨架.独;
-    骨架.keep();
+  expand(on, 不记) {   // 不记: 这次开合是程序自己做的(接力/放引用), 别覆盖用户选的收起状态
+    骨架.open = !!on || !!骨架.独;
+    if (!不记) 骨架.pos.open = 骨架.open;
+    if (!不记) 骨架.keep();
     骨架.apply();
     if (!on) return;
     const c = 骨架.$('agent-convo');
@@ -4655,8 +4678,11 @@ const 骨架 = {
   wire() {
     const d = 骨架.dock, p = 骨架.pos, $ = 骨架.$, ta = $('agent-input');
     let s = null;   // 按下那一刻的位置或大小, 移动量都相对它算
-    骨架.拖(d, () => {
-      if (骨架.open) return false;   // 展开着不是在拖球, 别动 s: 它这时是拉边条记的大小
+    // 球: 按下-松手没挪动 = 点一下(收起/展开来回切), 挪动了 = 拖位置。
+    // 收起时整块 dock 就是这个球; 展开时球浮在面板外侧(fixed)。两种都按同一套走,
+    // 不能靠 click 事件 —— pointerdown 里 setPointerCapture/preventDefault 会让浏览器不发 click。
+    骨架.拖(d, e => {
+      if (骨架.open && !(e.target.closest && e.target.closest('.ag-fab'))) return false;   // 展开时只有按在球上才算
       s = { b: p.fabB, r: p.fabR };
       return true;
     }, (dx, dy) => {
@@ -4666,8 +4692,8 @@ const 骨架 = {
       骨架.apply();
     }, moved => {
       d.classList.remove('dragging');
-      if (moved) 骨架.keep();
-      else 骨架.expand(true);
+      if (moved) 骨架.keep();                       // 拖完松手: 只记位置, 不算点击
+      else if (!骨架.独) 骨架.expand(!骨架.open);    // 没挪动: 开合
     });
     骨架.拖($('agent-grip'), () => {
       s = { h: p.h, w: p.w };
@@ -5875,7 +5901,8 @@ const 引擎 = {
     await 会话.load();
     const last = AG.hist[AG.hist.length - 1];
     if (r.sid !== AG.sid || !last) return;
-    if (Date.now() - (last.at || 0) < 120000) { 骨架.expand(true); return 引擎.run(null, null, true); }
+    // 接着跑, 但不抢着把面板打开: 用户收起了就该保持收起(只在状态栏提一句)
+    if (Date.now() - (last.at || 0) < 120000) { 骨架.status('接着把上次没跑完的那轮做完'); return 引擎.run(null, null, true); }
     引擎.记('上次那一轮没做完, 说"继续"就接着做');
     await 会话.save();
   },
@@ -7108,6 +7135,7 @@ const 通话 = {
 //   写了告诉用户改了哪块哪条。用户说「复盘」: 能复用的做法写成技能, 稳定的偏好写进 agent.memory, 没做完的写进会话备忘。
 // 【新块】新做一个块、写它的清单时: 清单要写 caps, 列这块登记的能力路径头一截(ctx.provide('天气.查') 写 ["天气"]);
 //   不写就只认 id 最后一截, 头一截不是它的能力只记在它自己名下, 页面和别的块调不到。
+// 【停靠栏开合】用户说「点这个按钮应该收起/再点展开」「记住位置」: 改 骨架段里 .ag-fab 的点击(expand(!open)) + 样式段让 expanded 时球 still display:flex 且 position:fixed, 由 骨架.摆球() 贴面板外侧摆; 位置存 kv 的 agent.dock(fabB/fabR/side/h/w/open)。拖完松手那一下不算点击(刚拖过 400ms 内忽略), 否则一拖就展开。
 // ═ 自报 ═
 // 你说要做什么, 它就用看、写、改、跑替你去做: 各块的能力它都能调, 块和小应用的源码它也能改
 // 数据 {"prefix": "chat.running", "label": "正在跑的记号", "kind": "state", "edit": "agent 对话栏"}
@@ -23394,6 +23422,183 @@ if (ctx.root) {
 ctx.kv.get(连.键).then(u => { if (u) 连.url = u; return 连.试(); }).catch(() => { });
 return {};
 </script>
+<script type="colony/petri" data-id="petri:doing">
+/*BLOCK*/{"id":"petri:doing","name":"干活提醒","icon":"🔔","version":1,"about":{"desc":"agent 干活时每隔几秒响一声轻轻的滴，干完了响两声滴滴提醒你回来；点它或敲键盘就不响了。另外管着音量、间隔和开关","data":[{"prefix":"settings:doing.","label":"干活提醒(开关、间隔、音量)","kind":"config","edit":"doing.config"}],"skills":[{"name":"关掉","when":"用户嫌吵、要静音时","line":2}],"show":"doing.state"},"caps":["doing"]}/*CODE*/
+'use strict';
+// ═ 自报 ═
+// agent 干活时每隔几秒响一声轻轻的滴, 干完了响两声滴滴提醒你回来; 动一下鼠标或敲键盘就不响了
+// 数据 {"prefix": "settings:doing.", "label": "干活提醒(开关、间隔、音量)", "kind": "config", "edit": "doing.config"}
+// 现在 doing.state
+// ═ 技能 ═
+// 只写猜不到的事实, 只有注释、不跑
+// 【关掉】用户嫌吵: doing.toggle {on:false}, 记进 kv, 重开界面还是静音。想调间隔/音量用 doing.config
+// 响的条件来自 agent.now: 忙 或 后台在跑 → 干活循环; 等人(干完了) → 两声提示, 你一动就停
+// 只有声音, 没有任何界面元素
+// 浏览器的自动播放限制: AudioContext 必须由用户手势建起来, 所以第一次点/按键时才建, 之后一直复用
+// ↦ 借 stem 的 键值库
+// ═ 提醒 ═
+// 三种状态, 三套声音(按主人的要求):
+//   doing   在干活      → 滴循环
+//   confirm 干完了等你  → 滴滴循环
+//   done    你动过了    → 一声不响, 等下一轮
+const D = {
+  开: true, 干活响: true,
+  干活间隔: 2.6, 确认间隔: 4, 音量: 0.07,
+  放: null, 状: 'done', 在办: '', 认了: false,
+  干活钟: 0, 确认钟: 0, 上次动: 0, 响过: 0,
+};
+const 键 = 'settings:doing';
+
+// ── 出声: 每段都带淡入淡出, 直起直落会有咔哒声
+function 音放() {
+  if (!D.放 || D.放.state === 'closed')
+    D.放 = new (window.AudioContext || window.webkitAudioContext)();
+  if (D.放.state === 'suspended') D.放.resume().catch(() => { });
+  return D.放;
+}
+function 一声(放, 频, 起, 时长, 音量) {
+  const o = 放.createOscillator(), g = 放.createGain();
+  o.type = 'sine';
+  o.frequency.value = 频;
+  const t = 放.currentTime + 起;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(音量, t + 0.012);
+  g.gain.setValueAtTime(音量, t + 时长 - 0.03);
+  g.gain.linearRampToValueAtTime(0, t + 时长);
+  o.connect(g);
+  g.connect(放.destination);
+  o.start(t);
+  o.stop(t + 时长 + 0.02);
+  return o;
+}
+// 种: '滴' 单声 / '滴滴' 两声
+function 响(种) {
+  if (!D.开) return;
+  let 放;
+  try { 放 = 音放(); } catch (e) { return; }
+  if (放.state !== 'running') return;   // 还没拿到手势, 不出声也不报错
+  const v = Math.max(0, Math.min(0.4, D.音量));
+  if (种 === '滴滴') {
+    一声(放, 784, 0, 0.12, v);
+    一声(放, 1046, 0.2, 0.15, v * 0.95);
+  } else {
+    一声(放, 660, 0, 0.085, v * 0.8);
+  }
+  D.响过++;
+}
+function 停声() {
+  clearInterval(D.干活钟); D.干活钟 = 0;
+  clearInterval(D.确认钟); D.确认钟 = 0;
+}
+
+// ── 状态机: 轮询 agent.now -> doing / confirm / done
+// confirm 只听 agent 的主动声明(求你), 不靠猜他最后一句有没有问号:
+// 猜不准 —— agent 每轮结尾常写「要提交吗」这类话, 会一直误报。
+// 只有 agent 真卡住、必须他出手时才调 agent.needInput, 那一刻才开始滴滴
+let 轮 = 0;
+function 看() {
+  if (轮) return;
+  轮 = setInterval(function () {
+    ctx.call('agent.now', {}).then(function (n) {
+      const 忙 = !!(n && (n.忙 || n.后台在跑 > 0));
+      // 声明了要人出手就立刻切, 不等「不忙」—— 声明本身就是「我停了, 等你」
+      const 卡住 = !!(n && n.求你);
+      D.在办 = (n && n.在办) || '';
+      // 卡住优先于忙: 声明了要人出手, 就是「我停在这里等他」, 该滴滴而不是继续滴
+      设(卡住 ? 'confirm' : (忙 ? 'doing' : 'done'));
+    }).catch(function () { });
+  }, 900);
+}
+function 设(状) {
+  if (状 === D.状) return;
+  D.状 = 状;
+  停声();
+  if (状 === 'doing') {
+    D.认了 = false;              // 新的一轮: 下次干完要重新提醒
+    if (D.开 && D.干活响) {
+      响('滴');                  // 立刻滴一声, 别等 2.6 秒
+      D.干活钟 = setInterval(function () { 响('滴'); }, Math.max(1, D.干活间隔) * 1000);
+    }
+  } else if (状 === 'confirm') {
+    if (D.开 && !D.认了) {       // 认了 = 你动过了, 就不再响
+      响('滴滴');
+      D.确认钟 = setInterval(function () {
+        if (D.开 && D.状 === 'confirm' && !D.认了) 响('滴滴');
+      }, Math.max(2, D.确认间隔) * 1000);
+    }
+  }
+  // done: 什么都不响
+}
+
+function 存() {
+  ctx.kv.set(键, { 开: D.开, 干活响: D.干活响, 干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量 })
+    .catch(function () { });
+}
+// ═ 能力 ═
+const 登 = function (path, fn, desc, schema) {
+  return ctx.provide(path, fn, { desc: desc, schema: schema, frames: false });
+};
+登('doing.state', function () {
+  return { 开: D.开, 状: D.状, 在办: D.在办, 干活响: D.干活响,
+    干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量,
+    音频: D.放 ? D.放.state : '还没建', 响过: D.响过 };
+}, '干活提醒现在什么样: 开没开、现在是什么状态(doing 在干活/confirm 干完等你/done 静音)、间隔和音量、响过几声', {});
+登('doing.toggle', function (a) {
+  D.开 = (a && typeof a.on === 'boolean') ? a.on : !D.开;
+  存();
+  if (!D.开) { 停声(); D.状 = 'done'; }
+  else { 响('滴'); }
+  return { 开: D.开 };
+}, '开或关干活提醒(关了就彻底不响, 重开界面也记着)', { on: 'boolean?' });
+登('doing.config', function (a) {
+  if (a) {
+    if (typeof a.干活间隔 === 'number') D.干活间隔 = Math.max(1, Math.min(60, a.干活间隔));
+    if (typeof a.确认间隔 === 'number') D.确认间隔 = Math.max(2, Math.min(120, a.确认间隔));
+    if (typeof a.音量 === 'number') D.音量 = Math.max(0, Math.min(0.4, a.音量));
+    if (typeof a.干活响 === 'boolean') D.干活响 = a.干活响;
+    if (typeof a.on === 'boolean') D.开 = a.on;
+    存();
+    if (D.状 === 'doing' && D.开) { 停声(); D.状 = ''; 设('doing'); }
+  }
+  return { 干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量, 开: D.开, 干活响: D.干活响 };
+}, '改干活提醒的参数: 干活响(干活时循环滴, 默认开)、干活间隔(1-60)、确认间隔(2-120)、音量(0-0.4)、on',
+  { 干活响: 'boolean?', 干活间隔: 'number?', 确认间隔: 'number?', 音量: 'number?', on: 'boolean?' });
+登('doing.test', function (a) {
+  响((a && a.kind === '滴滴') ? '滴滴' : '滴');
+  return { 放了: true, 音频: D.放 ? D.放.state : '还没建(先在页面上点一下)' };
+}, '试响一下: kind 给「滴滴」响两声, 不给就响一声滴', { kind: 'string?' });
+// ═ 装配 ═
+// 用户一动就当「已读」: confirm 的重复提醒停下, 同时把音频上下文激活(浏览器要求手势才能出声)
+function 动了() {
+  D.上次动 = Date.now();
+  try { 音放(); } catch (e) { }
+  // 只是记「认了」, 不要把状态改成 done —— 下一轮轮询还会看到「等人」,
+  // 一改状态就变成 done→confirm 来回跳, 每敲一个字就重响一遍(之前就栽在这)
+  if (D.状 === 'confirm') { 停声(); D.认了 = true; }
+}
+if (typeof document !== 'undefined' && document.body) {
+  ctx.kv.get(键).then(function (c) {
+    if (c && typeof c === 'object') {
+      if (typeof c.开 === 'boolean') D.开 = c.开;
+      if (typeof c.干活响 === 'boolean') D.干活响 = c.干活响;
+      if (typeof c.干活间隔 === 'number') D.干活间隔 = c.干活间隔;
+      if (typeof c.确认间隔 === 'number') D.确认间隔 = c.确认间隔;
+      if (typeof c.音量 === 'number') D.音量 = c.音量;
+    }
+  }, function () { }).then(function () { 看(); });
+  addEventListener('pointerdown', 动了, { passive: true });
+  addEventListener('keydown', 动了);
+  ctx.cleanup(function () {
+    if (轮) { clearInterval(轮); 轮 = 0; }
+    停声();
+    removeEventListener('pointerdown', 动了);
+    removeEventListener('keydown', 动了);
+    try { if (D.放) D.放.close(); } catch (e) { }
+    D.放 = null;
+  });
+}
+return { 响: 响 };
+</script>
 <script type="colony/petri" data-id="petri:pet">
 /*BLOCK*/{"id":"petri:pet","name":"蓝藻宠物","icon":"🫧","version":1,"about":{"desc":"一只卡通蓝藻, 悬浮在整个界面右上角: 眼睛跟着鼠标转, 点它弹一下说句话, 能拖着换地方; 长按它就跟它说话(真双工语音, 能插话打断), 听的时候身体冒绿色波纹, 说的时候嘴一张一合","data":[{"prefix":"settings:pet.","label":"蓝藻宠物(开关、位置)","kind":"config","edit":"pet.toggle"}],"skills":[{"name":"关掉","when":"用户嫌它挡事时","line":2},{"name":"对话","when":"长按没反应、听不到它说话、或想改它的性格时","line":3}],"show":"pet.state"},"caps":["pet"]}/*CODE*/
 'use strict';
@@ -23992,183 +24197,6 @@ if (typeof document !== 'undefined' && document.body) {
   });
 }
 return { 说 };
-</script>
-<script type="colony/petri" data-id="petri:doing">
-/*BLOCK*/{"id":"petri:doing","name":"干活提醒","icon":"🔔","version":1,"about":{"desc":"agent 干活时每隔几秒响一声轻轻的滴，干完了响两声滴滴提醒你回来；点它或敲键盘就不响了。另外管着音量、间隔和开关","data":[{"prefix":"settings:doing.","label":"干活提醒(开关、间隔、音量)","kind":"config","edit":"doing.config"}],"skills":[{"name":"关掉","when":"用户嫌吵、要静音时","line":2}],"show":"doing.state"},"caps":["doing"]}/*CODE*/
-'use strict';
-// ═ 自报 ═
-// agent 干活时每隔几秒响一声轻轻的滴, 干完了响两声滴滴提醒你回来; 动一下鼠标或敲键盘就不响了
-// 数据 {"prefix": "settings:doing.", "label": "干活提醒(开关、间隔、音量)", "kind": "config", "edit": "doing.config"}
-// 现在 doing.state
-// ═ 技能 ═
-// 只写猜不到的事实, 只有注释、不跑
-// 【关掉】用户嫌吵: doing.toggle {on:false}, 记进 kv, 重开界面还是静音。想调间隔/音量用 doing.config
-// 响的条件来自 agent.now: 忙 或 后台在跑 → 干活循环; 等人(干完了) → 两声提示, 你一动就停
-// 只有声音, 没有任何界面元素
-// 浏览器的自动播放限制: AudioContext 必须由用户手势建起来, 所以第一次点/按键时才建, 之后一直复用
-// ↦ 借 stem 的 键值库
-// ═ 提醒 ═
-// 三种状态, 三套声音(按主人的要求):
-//   doing   在干活      → 滴循环
-//   confirm 干完了等你  → 滴滴循环
-//   done    你动过了    → 一声不响, 等下一轮
-const D = {
-  开: true, 干活响: true,
-  干活间隔: 2.6, 确认间隔: 4, 音量: 0.07,
-  放: null, 状: 'done', 在办: '', 认了: false,
-  干活钟: 0, 确认钟: 0, 上次动: 0, 响过: 0,
-};
-const 键 = 'settings:doing';
-
-// ── 出声: 每段都带淡入淡出, 直起直落会有咔哒声
-function 音放() {
-  if (!D.放 || D.放.state === 'closed')
-    D.放 = new (window.AudioContext || window.webkitAudioContext)();
-  if (D.放.state === 'suspended') D.放.resume().catch(() => { });
-  return D.放;
-}
-function 一声(放, 频, 起, 时长, 音量) {
-  const o = 放.createOscillator(), g = 放.createGain();
-  o.type = 'sine';
-  o.frequency.value = 频;
-  const t = 放.currentTime + 起;
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(音量, t + 0.012);
-  g.gain.setValueAtTime(音量, t + 时长 - 0.03);
-  g.gain.linearRampToValueAtTime(0, t + 时长);
-  o.connect(g);
-  g.connect(放.destination);
-  o.start(t);
-  o.stop(t + 时长 + 0.02);
-  return o;
-}
-// 种: '滴' 单声 / '滴滴' 两声
-function 响(种) {
-  if (!D.开) return;
-  let 放;
-  try { 放 = 音放(); } catch (e) { return; }
-  if (放.state !== 'running') return;   // 还没拿到手势, 不出声也不报错
-  const v = Math.max(0, Math.min(0.4, D.音量));
-  if (种 === '滴滴') {
-    一声(放, 784, 0, 0.12, v);
-    一声(放, 1046, 0.2, 0.15, v * 0.95);
-  } else {
-    一声(放, 660, 0, 0.085, v * 0.8);
-  }
-  D.响过++;
-}
-function 停声() {
-  clearInterval(D.干活钟); D.干活钟 = 0;
-  clearInterval(D.确认钟); D.确认钟 = 0;
-}
-
-// ── 状态机: 轮询 agent.now -> doing / confirm / done
-// confirm 只听 agent 的主动声明(求你), 不靠猜他最后一句有没有问号:
-// 猜不准 —— agent 每轮结尾常写「要提交吗」这类话, 会一直误报。
-// 只有 agent 真卡住、必须他出手时才调 agent.needInput, 那一刻才开始滴滴
-let 轮 = 0;
-function 看() {
-  if (轮) return;
-  轮 = setInterval(function () {
-    ctx.call('agent.now', {}).then(function (n) {
-      const 忙 = !!(n && (n.忙 || n.后台在跑 > 0));
-      // 声明了要人出手就立刻切, 不等「不忙」—— 声明本身就是「我停了, 等你」
-      const 卡住 = !!(n && n.求你);
-      D.在办 = (n && n.在办) || '';
-      // 卡住优先于忙: 声明了要人出手, 就是「我停在这里等他」, 该滴滴而不是继续滴
-      设(卡住 ? 'confirm' : (忙 ? 'doing' : 'done'));
-    }).catch(function () { });
-  }, 900);
-}
-function 设(状) {
-  if (状 === D.状) return;
-  D.状 = 状;
-  停声();
-  if (状 === 'doing') {
-    D.认了 = false;              // 新的一轮: 下次干完要重新提醒
-    if (D.开 && D.干活响) {
-      响('滴');                  // 立刻滴一声, 别等 2.6 秒
-      D.干活钟 = setInterval(function () { 响('滴'); }, Math.max(1, D.干活间隔) * 1000);
-    }
-  } else if (状 === 'confirm') {
-    if (D.开 && !D.认了) {       // 认了 = 你动过了, 就不再响
-      响('滴滴');
-      D.确认钟 = setInterval(function () {
-        if (D.开 && D.状 === 'confirm' && !D.认了) 响('滴滴');
-      }, Math.max(2, D.确认间隔) * 1000);
-    }
-  }
-  // done: 什么都不响
-}
-
-function 存() {
-  ctx.kv.set(键, { 开: D.开, 干活响: D.干活响, 干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量 })
-    .catch(function () { });
-}
-// ═ 能力 ═
-const 登 = function (path, fn, desc, schema) {
-  return ctx.provide(path, fn, { desc: desc, schema: schema, frames: false });
-};
-登('doing.state', function () {
-  return { 开: D.开, 状: D.状, 在办: D.在办, 干活响: D.干活响,
-    干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量,
-    音频: D.放 ? D.放.state : '还没建', 响过: D.响过 };
-}, '干活提醒现在什么样: 开没开、现在是什么状态(doing 在干活/confirm 干完等你/done 静音)、间隔和音量、响过几声', {});
-登('doing.toggle', function (a) {
-  D.开 = (a && typeof a.on === 'boolean') ? a.on : !D.开;
-  存();
-  if (!D.开) { 停声(); D.状 = 'done'; }
-  else { 响('滴'); }
-  return { 开: D.开 };
-}, '开或关干活提醒(关了就彻底不响, 重开界面也记着)', { on: 'boolean?' });
-登('doing.config', function (a) {
-  if (a) {
-    if (typeof a.干活间隔 === 'number') D.干活间隔 = Math.max(1, Math.min(60, a.干活间隔));
-    if (typeof a.确认间隔 === 'number') D.确认间隔 = Math.max(2, Math.min(120, a.确认间隔));
-    if (typeof a.音量 === 'number') D.音量 = Math.max(0, Math.min(0.4, a.音量));
-    if (typeof a.干活响 === 'boolean') D.干活响 = a.干活响;
-    if (typeof a.on === 'boolean') D.开 = a.on;
-    存();
-    if (D.状 === 'doing' && D.开) { 停声(); D.状 = ''; 设('doing'); }
-  }
-  return { 干活间隔: D.干活间隔, 确认间隔: D.确认间隔, 音量: D.音量, 开: D.开, 干活响: D.干活响 };
-}, '改干活提醒的参数: 干活响(干活时循环滴, 默认开)、干活间隔(1-60)、确认间隔(2-120)、音量(0-0.4)、on',
-  { 干活响: 'boolean?', 干活间隔: 'number?', 确认间隔: 'number?', 音量: 'number?', on: 'boolean?' });
-登('doing.test', function (a) {
-  响((a && a.kind === '滴滴') ? '滴滴' : '滴');
-  return { 放了: true, 音频: D.放 ? D.放.state : '还没建(先在页面上点一下)' };
-}, '试响一下: kind 给「滴滴」响两声, 不给就响一声滴', { kind: 'string?' });
-// ═ 装配 ═
-// 用户一动就当「已读」: confirm 的重复提醒停下, 同时把音频上下文激活(浏览器要求手势才能出声)
-function 动了() {
-  D.上次动 = Date.now();
-  try { 音放(); } catch (e) { }
-  // 只是记「认了」, 不要把状态改成 done —— 下一轮轮询还会看到「等人」,
-  // 一改状态就变成 done→confirm 来回跳, 每敲一个字就重响一遍(之前就栽在这)
-  if (D.状 === 'confirm') { 停声(); D.认了 = true; }
-}
-if (typeof document !== 'undefined' && document.body) {
-  ctx.kv.get(键).then(function (c) {
-    if (c && typeof c === 'object') {
-      if (typeof c.开 === 'boolean') D.开 = c.开;
-      if (typeof c.干活响 === 'boolean') D.干活响 = c.干活响;
-      if (typeof c.干活间隔 === 'number') D.干活间隔 = c.干活间隔;
-      if (typeof c.确认间隔 === 'number') D.确认间隔 = c.确认间隔;
-      if (typeof c.音量 === 'number') D.音量 = c.音量;
-    }
-  }, function () { }).then(function () { 看(); });
-  addEventListener('pointerdown', 动了, { passive: true });
-  addEventListener('keydown', 动了);
-  ctx.cleanup(function () {
-    if (轮) { clearInterval(轮); 轮 = 0; }
-    停声();
-    removeEventListener('pointerdown', 动了);
-    removeEventListener('keydown', 动了);
-    try { if (D.放) D.放.close(); } catch (e) { }
-    D.放 = null;
-  });
-}
-return { 响: 响 };
 </script>
 </body>
 </html>
