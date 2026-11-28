@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"93cdcb7a2e5563e4","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:pet","version":1},{"id":"petri:doing","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"bde7b3958dacc6ab","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:pet","version":1},{"id":"petri:doing","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -23986,8 +23986,8 @@ return { 说 };
 // ↦ 借 stem 的 键值库
 // ═ 提醒 ═
 const D = {
-  开: true, 干活间隔: 2.6, 等人间隔: 7, 音量: 0.07,
-  放: null, 状: 'idle', 在办: '',
+  开: true, 干活响: false, 干活间隔: 2.6, 等人间隔: 7, 音量: 0.07,
+  放: null, 状: 'idle', 在办: '', 认了: false,
   干活钟: 0, 等人钟: 0, 上次动: 0, 响过: 0,
 };
 const 键 = 'settings:doing';
@@ -24050,26 +24050,30 @@ function 设(状) {
   if (状 === D.状) return;
   D.状 = 状;
   停声();
-  if (状 === 'doing' && D.开) {
-    响('干活');
-    D.干活钟 = setInterval(function () { 响('干活'); }, Math.max(1, D.干活间隔) * 1000);
-  } else if (状 === 'waiting' && D.开) {
+  if (状 === 'doing') {
+    D.认了 = false;      // 新的一轮开始了, 下次干完要重新提醒
+    if (D.开 && D.干活响) {
+      响('干活');
+      D.干活钟 = setInterval(function () { 响('干活'); }, Math.max(1, D.干活间隔) * 1000);
+    }
+  } else if (状 === 'waiting' && D.开 && !D.认了) {
+    // 认了 = 你动过了, 这一轮就别再响了(不然你敲一个字它就响一遍)
     响('等人');
     D.等人钟 = setInterval(function () {
-      if (D.开 && D.状 === 'waiting') 响('等人');
+      if (D.开 && D.状 === 'waiting' && !D.认了) 响('等人');
     }, Math.max(3, D.等人间隔) * 1000);
   }
 }
 
 function 存() {
-  ctx.kv.set(键, { 开: D.开, 干活间隔: D.干活间隔, 等人间隔: D.等人间隔, 音量: D.音量 }).catch(function () { });
+  ctx.kv.set(键, { 开: D.开, 干活响: D.干活响, 干活间隔: D.干活间隔, 等人间隔: D.等人间隔, 音量: D.音量 }).catch(function () { });
 }
 // ═ 能力 ═
 const 登 = function (path, fn, desc, schema) {
   return ctx.provide(path, fn, { desc: desc, schema: schema, frames: false });
 };
 登('doing.state', function () {
-  return { 开: D.开, 状: D.状, 在办: D.在办,
+  return { 开: D.开, 状: D.状, 在办: D.在办, 干活响: D.干活响,
     干活间隔: D.干活间隔, 等人间隔: D.等人间隔, 音量: D.音量,
     音频: D.放 ? D.放.state : '还没建', 响过: D.响过 };
 }, '干活提醒现在什么样: 开没开、正在干活还是在等你、间隔和音量、响过几声', {});
@@ -24085,29 +24089,32 @@ const 登 = function (path, fn, desc, schema) {
     if (typeof a.干活间隔 === 'number') D.干活间隔 = Math.max(1, Math.min(60, a.干活间隔));
     if (typeof a.等人间隔 === 'number') D.等人间隔 = Math.max(3, Math.min(120, a.等人间隔));
     if (typeof a.音量 === 'number') D.音量 = Math.max(0, Math.min(0.4, a.音量));
+    if (typeof a.干活响 === 'boolean') D.干活响 = a.干活响;
     if (typeof a.on === 'boolean') D.开 = a.on;
     存();
     if (D.状 === 'doing' && D.开) { 停声(); D.状 = 'idle'; 设('doing'); }
   }
-  return { 干活间隔: D.干活间隔, 等人间隔: D.等人间隔, 音量: D.音量, 开: D.开 };
-}, '改干活提醒的参数: 干活间隔(秒, 1-60)、等人间隔(秒, 3-120)、音量(0-0.4)、on',
-  { 干活间隔: 'number?', 等人间隔: 'number?', 音量: 'number?', on: 'boolean?' });
+  return { 干活间隔: D.干活间隔, 等人间隔: D.等人间隔, 音量: D.音量, 开: D.开, 干活响: D.干活响 };
+}, '改干活提醒的参数: 干活响(干活时要不要循环滴, 默认关)、干活间隔(1-60)、等人间隔(3-120)、音量(0-0.4)、on',
+  { 干活响: 'boolean?', 干活间隔: 'number?', 等人间隔: 'number?', 音量: 'number?', on: 'boolean?' });
 登('doing.test', function (a) {
   响((a && a.kind === '等人') ? '等人' : '干活');
   return { 放了: true, 音频: D.放 ? D.放.state : '还没建(先在页面上点一下)' };
 }, '试响一下: kind 给「等人」响两声, 不给就响一声干活提示', { kind: 'string?' });
-
 // ═ 装配 ═
 // 用户一动就当「已读」: 等人的重复提醒停下, 同时把音频上下文激活(浏览器要求手势才能出声)
 function 动了() {
   D.上次动 = Date.now();
   try { 音放(); } catch (e) { }
-  if (D.状 === 'waiting') { 停声(); D.状 = 'idle'; }
+  // 停在等人: 记下「认了」, 不要只把状态打回 idle —— 下一轮轮询会重新变成 waiting
+  // 又立刻响一遍, 结果你每敲一个字就响一次(就是这个毛病)
+  if (D.状 === 'waiting') { 停声(); D.认了 = true; }
 }
 if (typeof document !== 'undefined' && document.body) {
   ctx.kv.get(键).then(function (c) {
     if (c && typeof c === 'object') {
       if (typeof c.开 === 'boolean') D.开 = c.开;
+      if (typeof c.干活响 === 'boolean') D.干活响 = c.干活响;
       if (typeof c.干活间隔 === 'number') D.干活间隔 = c.干活间隔;
       if (typeof c.等人间隔 === 'number') D.等人间隔 = c.等人间隔;
       if (typeof c.音量 === 'number') D.音量 = c.音量;
