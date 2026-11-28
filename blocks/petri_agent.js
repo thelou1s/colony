@@ -12,7 +12,8 @@ const AG = {
   换: null,   // 这一轮临时换上的大脑 {provider, model}: 原来选的连断时由 引擎.换大脑 填, 一轮完就清
   disposed: false,   // 本实例已被卸载(多半是自己被热替换了)
   完于: 0,   // 上一轮干完的时刻; 干完那一下由引擎填, 用户下一句开始跑时清
-  等人: false,   // 干完了在等你(提醒响铃靠它, 见 petri:doing)
+  等人: false,   // 真需要他出手(问句/要拍板), 提醒块靠它响滴滴; 干完了但不需要他动手时为 false
+  求你: false,   // 我自己声明「现在必须你出手」, 见 agent.needInput
   叫停: false,   // 上一轮是被叫停的: 那不算「等你」, 不用提醒
 };
 const 切 = (s, n) => s.slice(0, /[\uD800-\uDBFF]/.test(s[n - 1] || '') ? n - 1 : n);   // 不截在 emoji 中间
@@ -1656,7 +1657,7 @@ const 引擎 = {
     const content = parts && parts.length ? [{ type: 'text', text: text || '' }].concat(parts) : text;
     if (AG.busy) return 接着 || 引擎.interject(content);
     AG.busy = true;   // 先立"忙"再等别的: 不然两句连发开出两轮
-    AG.等人 = false; AG.叫停 = false;   // 人开口了, 提醒块该闭嘴了
+    AG.等人 = false; AG.叫停 = false; AG.求你 = false;   // 人开口了, 提醒块该闭嘴了
     const 放锁 = await 引擎.锁(AG.sid);
     if (!放锁) {
       AG.busy = false;
@@ -1731,8 +1732,8 @@ const 引擎 = {
       AG.live.text = '';
       AG.live.t0 = 0;
       骨架.setBusy(false);
-      // 干完了: 若非叫停, 立「等人」标志, 让提醒块知道该吭一声了
-      if (!引擎.stopped) { AG.完于 = Date.now(); AG.等人 = true; }
+      // 干完了: 只有真需要他出手时才立提醒标志(见 要他出手); 叫停不算
+      if (!引擎.stopped) { AG.完于 = Date.now(); AG.等人 = 引擎.要他出手(); }
       AG.叫停 = false;
       await 会话.save().catch(e => 骨架.status('存盘失败: ' + e.message));
       if (!AG.disposed) await ctx.kv.del('chat.running').catch(() => { });   // 被替换的不清: 新实例靠它接着跑
@@ -1751,6 +1752,20 @@ const 引擎 = {
     if (引擎.叫停 && !AG.disposed) 引擎.叫停();
   },
   快钟: null,
+  // 我这一轮最后说的话是不是在等他出手(问句、要他拍板): 是才算 confirm, 纯陈述不打扰
+  // 只有真需要他开口我才该一直叮。干完只代表我做完了, 字就在他眼前
+  要他出手() {
+    if (AG.求你) return true;   // 我自己声明过的(agent.needInput)
+    for (let i = AG.hist.length - 1; i >= 0; i--) {
+      const m = AG.hist[i];
+      if (m.role !== 'assistant' || m.toolCalls) continue;
+      const t = 取字(m.content).trim();
+      if (!t) continue;
+      if (跳过(m)) return false;   // 这轮不说话(话已经说过了)
+      return /[?？]/.test(t) || /要不要|是否|请你|需要你|你选|你决定|确认一下|挑一个|告诉我|你说/.test(t);
+    }
+    return false;
+  },
   interject(content) {
     const t = 取字(content).trim(), 纯字 = typeof content === 'string';
     if (纯字 && /^(停|停下|别做了|算了|取消|不用了|stop|cancel)[!！。.\s]*$/i.test(t)) {
@@ -3451,11 +3466,19 @@ Object.entries({ open: '切会话', remove: '删会话', clear: '清空', create
 }, '往 agent 输入框上方放一张卡片, 人补一句再发', { text: 'string', name: 'string?' });
 登记('agent.now', () => ({
   忙: AG.busy,
-  等人: !!AG.等人 && !AG.busy,
+  // 卡住 = 声明过要人出手; 不看忙不忙, 声明本身就是「我停了, 等你」
+  等人: !!AG.求你,
+  求你: !!AG.求你,
   完于: AG.完于 || 0,
   在办: AG.busy && 通话.在办 ? 通话.在办() : '',
   后台在跑: (工人.跑着 ? 工人.跑着.size : 0),
-}), 'agent 现在在忙吗: 忙(在跑)、等人(干完了在等你回话)、完于(完成时刻)、在办(在干什么)、后台在跑(还有几个 worker)', {});
+}), 'agent 现在在忙吗: 忙(在跑)、等人/求你(真需要他出手才为 true: 问了他问题或要他拍板)、完于(完成时刻)、在办(在干什么)、后台在跑(还有几个 worker)', {});
+登记('agent.needInput', a => {
+  AG.求你 = a && a.on === false ? false : true;
+  AG.等人 = AG.求你;   // 两个字段一起走: doing 读 求你, 通话读 等人, 不能一个开一个关
+  return { 求你: AG.求你 };
+}, '声明「现在必须用户出手才能继续」(要他拍板、要他选、要他确认): 说一声就能让提醒块开始叮; '
+  + '{on:false} 撤销', { on: 'boolean?' });
 登记('agent.open', () => { 骨架.expand(true); return true; }, '展开 agent 对话栏, 光标放进输入框', {});
 登记('agent.compact', async () => ({ ok: await 手压(), why: 引擎.没压 }), '手动压缩当前会话: 回 {ok, why(没压成的原因)}', {});
 登记('agent.prompt', async () => { // 和引擎每轮做的一样: 先拿工具表(目录跟着它), 再拼系统提示
