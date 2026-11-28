@@ -270,7 +270,7 @@ const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head">
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">htmlcode</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.1</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>

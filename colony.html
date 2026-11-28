@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Colony v0.4</title>
+<title>Colony v0.4.1</title>
 <style>
 /* 裸壳页自用样式。颜色写死: 设计变量归界面块, 裸壳不依赖任何块 */
 html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;
@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"dcaf94e609b1a98a","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"793e06571265b629","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -4541,6 +4541,7 @@ const 骨架 = {
   onZip: null,   // () => void, 压缩键
   statusT: null,
   刚拖过: 0,   // 上次拖动结束的时刻: 拖完松手那一下不该被当成点击
+  刚上屏: 0,   // 输入法刚把字上屏的时刻: 紧跟的那一下回车是确认候选词, 不是发送
 
   $: id => ctx.root && ctx.root.querySelector('#' + id),
   听(ev, fn) {
@@ -4713,8 +4714,17 @@ const 骨架 = {
     };
     $('agent-send').onclick = () => $('agent-send').classList.contains('stop') ? 骨架.onStop() : 骨架.send();
     ta.oninput = () => 骨架.调高(ta);
+    // 输入法选词/上屏的那个回车不能当发送。e.isComposing 不够: 浏览器是先发
+    // compositionend 再发 keydown, 这一瞬 isComposing 已经是 false, 于是「你好hi」
+    // 加上一个回车就被发出去了。所以另外记下上屏时刻, 紧跟的那一下回车算确认。
+    ta.addEventListener('compositionend', () => { 骨架.刚上屏 = Date.now(); });
     ta.onkeydown = e => {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;   // 中文输入法选词的回车不算发送
+      if (e.key !== 'Enter' || e.shiftKey) return;
+      if (e.isComposing || e.keyCode === 229) return;          // 还在拼字, 回车给输入法用
+      if (Date.now() - (骨架.刚上屏 || 0) < 120) {        // 刚从候选词上屏, 这一下是确认不是发送
+        e.preventDefault();                                 // 也不要留一个空行: 它已经给输入法用掉了
+        return;
+      }
       e.preventDefault();
       骨架.send();
     };
@@ -10240,7 +10250,7 @@ const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head">
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.1</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>

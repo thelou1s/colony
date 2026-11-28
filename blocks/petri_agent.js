@@ -187,6 +187,7 @@ const 骨架 = {
   onZip: null,   // () => void, 压缩键
   statusT: null,
   刚拖过: 0,   // 上次拖动结束的时刻: 拖完松手那一下不该被当成点击
+  刚上屏: 0,   // 输入法刚把字上屏的时刻: 紧跟的那一下回车是确认候选词, 不是发送
 
   $: id => ctx.root && ctx.root.querySelector('#' + id),
   听(ev, fn) {
@@ -359,8 +360,17 @@ const 骨架 = {
     };
     $('agent-send').onclick = () => $('agent-send').classList.contains('stop') ? 骨架.onStop() : 骨架.send();
     ta.oninput = () => 骨架.调高(ta);
+    // 输入法选词/上屏的那个回车不能当发送。e.isComposing 不够: 浏览器是先发
+    // compositionend 再发 keydown, 这一瞬 isComposing 已经是 false, 于是「你好hi」
+    // 加上一个回车就被发出去了。所以另外记下上屏时刻, 紧跟的那一下回车算确认。
+    ta.addEventListener('compositionend', () => { 骨架.刚上屏 = Date.now(); });
     ta.onkeydown = e => {
-      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;   // 中文输入法选词的回车不算发送
+      if (e.key !== 'Enter' || e.shiftKey) return;
+      if (e.isComposing || e.keyCode === 229) return;          // 还在拼字, 回车给输入法用
+      if (Date.now() - (骨架.刚上屏 || 0) < 120) {        // 刚从候选词上屏, 这一下是确认不是发送
+        e.preventDefault();                                 // 也不要留一个空行: 它已经给输入法用掉了
+        return;
+      }
       e.preventDefault();
       骨架.send();
     };
