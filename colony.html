@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Colony v0.6.0</title>
+<title>Colony v0.7.0</title>
 <style>
 /* 裸壳页自用样式。颜色写死: 设计变量归界面块, 裸壳不依赖任何块 */
 html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;
@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"6805de4acb0ad326","parent":"4258318ff80fcf2f","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"5a27a9bf4b5c5a3f","parent":"4258318ff80fcf2f","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -10210,6 +10210,24 @@ const 样式 = `
   flex-shrink:0;background:rgba(13,13,13,.85);border-right:1px solid var(--border);display:flex;
   flex-direction:column}.u-sb-head{padding:16px 18px 12px;border-bottom:1px solid var(--border)}
   .u-sb-title{font-family:var(--serif);font-style:italic;font-size:14px}
+  /* 折叠: 只留图标(56px), 文字/版本号/标题都收起来; 悬停出名字 */
+  .u-sb-head{transition:padding .16s}
+  .u-sb-tail{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+  .u-sb-fold{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+  color:var(--text-muted);cursor:pointer;font-size:12px;line-height:1;padding:3px 6px;border-radius:6px;
+  transition:color .15s,background .15s,border-color .15s}
+  body.u-side-fold .u-sb-fold{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.16)}
+  .u-sb-fold:hover{color:var(--text);background:var(--surface)}
+  body.u-side-fold .u-side{width:56px}
+  body.u-side-fold .u-sb-title,body.u-side-fold .u-sb-ver{display:none}
+  body.u-side-fold .u-sb-head{padding:16px 8px 12px;justify-content:center}
+  body.u-side-fold .u-side .u-sb-tail{gap:0}
+  body.u-side-fold .u-sb-item{justify-content:center;padding:8px 6px}
+  body.u-side-fold .u-sb-item{font-size:0;gap:0}
+  body.u-side-fold .u-prompt{font-size:12px}
+  body.u-side-fold .u-sb-item{position:relative}
+  /* 折叠时把名字做成悬停提示(不占地方的 title 已经有了, 这里再给个看得见的) */
+  body.u-side-fold #u-wins,body.u-side-fold #u-slot{display:none}
   /* 侧栏标题右边的版本号: 小、淡、等宽, 不抢标题 */
   .u-sb-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
   .u-sb-ver{font-family:var(--mono,ui-monospace,Menlo,Consolas,monospace);
@@ -10371,12 +10389,12 @@ const 框样式 = `.u-ov button,.u-ov input,.u-ov select{font-family:inherit}.u-
 // ✂ 框样式 完
 // ═ 骨架 ═
 // 左侧栏(桌面、开着的窗、给别的块的插槽) + 顶栏(品牌、时钟、⚙、每块一个亮框) + 桌面; 窗和弹窗都盖在上面
-const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">Colony</span><span class="u-sb-ver">v0.6.0</span></div><div class="u-sb-list">
+const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">Colony</span><span class="u-sb-tail"><span class="u-sb-ver">v0.7.0</span><button class="u-sb-fold" id="u-fold" title="收起侧栏(只留图标)">«</button></span></div><div class="u-sb-list">
   <div class="u-sb-item" id="u-agent" title="TUI: 一切皆对话。你要做什么, 它去做"><span class="u-prompt">:&gt;</span> TUI（全能agent）</div>
   <div class="u-sb-item on" id="u-desk" title="GUI 视图: 块和小应用"><span class="u-prompt u-prompt-gui"><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><rect x="1.8" y="1.8" width="5.4" height="5.4" rx="1.2"/><rect x="8.8" y="1.8" width="5.4" height="5.4" rx="1.2"/><rect x="1.8" y="8.8" width="5.4" height="5.4" rx="1.2"/><rect x="8.8" y="8.8" width="5.4" height="5.4" rx="1.2"/></svg></span> GUI（桌面）</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.6.0</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.7.0</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
@@ -12699,6 +12717,23 @@ ctx.cleanup(() => {
   ['--sans', '--radius-lg', '--u-zoom'].forEach(p => document.documentElement.style.removeProperty(p));
 });
 $('u-set').onclick = () => 动作.人做('colony', colony.has('stem.panel') ? 'Stem 面板' : '设置');
+// 侧栏折叠: 只留图标(文字和版本号收起来), 位置存 kv
+const 侧栏 = {
+  收: false,
+  async 载() {
+    侧栏.收 = !!(await ctx.kv.get('settings:ui.sideFold').catch(() => null));
+    侧栏.用();
+  },
+  用() {
+    document.body.classList.toggle('u-side-fold', 侧栏.收);
+    document.documentElement.style.setProperty('--u-side-w', 侧栏.收 ? '56px' : '220px');   // 面板跟着让位
+    const b = $('u-fold');
+    if (b) { b.textContent = 侧栏.收 ? '»' : '«'; b.title = 侧栏.收 ? '展开侧栏' : '收起侧栏(只留图标)'; }
+  },
+  换() { 侧栏.收 = !侧栏.收; 侧栏.用(); ctx.kv.set('settings:ui.sideFold', 侧栏.收).catch(() => { }); },
+};
+$('u-fold').onclick = e => { e.stopPropagation(); 侧栏.换(); };
+
 $('u-agent').onclick = () => {   // TUI 视图: 右边整块换成对话
   if (typeof 双视图 !== 'undefined') return 双视图.换('tui');
   if (colony.has('agent.open')) Promise.resolve(colony.call('agent.open', {})).catch(() => { });
@@ -12805,6 +12840,7 @@ const 双视图 = {
   ctx.cleanup(() => document.removeEventListener('colony:agent-toggle', 听开合));
 }
 
+侧栏.载();
 双视图.条();   // 先摆成默认视图(TUI), 别让首帧闪一下 GUI; 存的是 desk 再切
 窗口.载().then(桌面.画);
 设置.用();
