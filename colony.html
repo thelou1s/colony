@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Colony v0.5.1</title>
+<title>Colony v0.5.2</title>
 <style>
 /* 裸壳页自用样式。颜色写死: 设计变量归界面块, 裸壳不依赖任何块 */
 html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;
@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"fe2f33a84af13aaa","parent":"17847e480ed26e94","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"6642efdb8c33bfad","parent":"17847e480ed26e94","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -10148,6 +10148,9 @@ const 样式 = `
   .u-sb-item:hover .u-prompt{background:rgba(181,255,0,.18);border-color:rgba(181,255,0,.62)}
   .u-sb-item.on .u-prompt{background:var(--accent,#B5FF00);color:#0a0a0a;
   border-color:var(--accent,#B5FF00);box-shadow:0 0 12px rgba(181,255,0,.4)}
+  /* GUI 那格的图标是 SVG: 让它居中对齐, 别被 flex 拉变形 */
+  .u-prompt svg{display:block;flex-shrink:0}
+  .u-prompt-gui{padding:0 3px}
   /* 双视图: 桌面 / TUI 平级切换。右边主区整块换, 左边栏不动。
      切换要"瞬间"但不生硬: 120ms 的透明度过渡, 短到像直接跳过去 */
   .u-page{transition:opacity .12s linear}
@@ -10289,10 +10292,10 @@ const 框样式 = `.u-ov button,.u-ov input,.u-ov select{font-family:inherit}.u-
 const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">
   Colony</span></div><div class="u-sb-list">
   <div class="u-sb-item" id="u-agent" title="TUI: 一切皆对话。你要做什么, 它去做"><span class="u-prompt">:&gt;</span> TUI（全能agent）</div>
-  <div class="u-sb-item on" id="u-desk" title="GUI 视图: 块和小应用"><span class="u-prompt">▣</span> GUI（桌面）</div>
+  <div class="u-sb-item on" id="u-desk" title="GUI 视图: 块和小应用"><span class="u-prompt u-prompt-gui"><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><rect x="1.8" y="1.8" width="5.4" height="5.4" rx="1.2"/><rect x="8.8" y="1.8" width="5.4" height="5.4" rx="1.2"/><rect x="1.8" y="8.8" width="5.4" height="5.4" rx="1.2"/><rect x="8.8" y="8.8" width="5.4" height="5.4" rx="1.2"/></svg></span> GUI（桌面）</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.5.1</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.5.2</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
