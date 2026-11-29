@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"de408d6203e981ee","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"048858a27003705c","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -10145,9 +10145,11 @@ const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;backgrou
   .u-tiles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.u-tile{position:relative;
   background:var(--accent);color:#000;border-radius:999px;padding:10px 18px 10px 16px;font-size:14px;
   font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;line-height:1}
-  .u-tile:hover{filter:brightness(1.05)}.u-tile.u-off{opacity:.45}.u-err{background:var(--danger);color:#fff;
-  width:18px;height:18px;border-radius:50%;font-size:12px;font-style:normal;display:flex;align-items:center;
-  justify-content:center}.u-grid{position:relative;min-height:100%;flex-shrink:0}
+  .u-tile:hover{filter:brightness(1.05)}
+  /* 状态只用颜色区分, 不加文字和图标: 一眼扫过去, 需要细看再看 */
+  .u-tile[data-st="u-bad"]{background:var(--danger,#ff4d4f);color:#fff}
+  .u-tile[data-st="u-warn"]{background:transparent;color:var(--text-muted);border:1px solid var(--border)}
+  .u-tile.u-off{background:var(--surface);color:var(--text-dim,#5a5a5a);opacity:.7}.u-grid{position:relative;min-height:100%;flex-shrink:0}
   .u-empty{text-align:center;padding:80px 20px;color:var(--text-muted)}.u-card{position:absolute;width:92px;
   height:104px;padding:8px 6px;border:1px solid transparent;border-radius:10px;cursor:pointer;display:flex;
   flex-direction:column;align-items:center;gap:6px;user-select:none;text-align:center;box-sizing:border-box}
@@ -10977,9 +10979,8 @@ const 装配台 = {
     const wrap = $('u-tiles'), bs = 在Colony() === true && await ctx.call('stem.blocks');
     if (!wrap) return;
     wrap.innerHTML = !bs ? '<span class="u-sub">单独打开</span>' : bs.map(b => '<div class="u-tile'
-      + `${b.enabled === false ? ' u-off' : ''}" data-id="${esc(b.id)}" title="${esc(装配台.状态(b)[0])}`
+      + `${b.enabled === false ? ' u-off' : ''}" data-id="${esc(b.id)}" data-st="${装配台.状态(b)[1] || ''}"`
       + `"><span>${esc(b.name || b.id)}</span>`
-      + (装配台.状态(b)[1] === 'u-bad' ? '<i class="u-err">!</i>' : '')
       + '></div>').join('');
     if (bs.length) 反馈.块(bs);
     wrap.onclick = wrap.oncontextmenu = e => { // 右键亮框是这一块的菜单
