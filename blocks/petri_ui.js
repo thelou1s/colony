@@ -133,7 +133,9 @@ const 小应用存储 = (a, meta, 名) => {
 // ═ 样式 ═
 // 类名都带 u- 前缀、不做全局重置: 各块的 root 在同一个页面里, 全局规则会打到别的块。
 // 桌面 z 10: 不在窗里的别的块的页垫在下面, 页里吸顶的表头也透不出来
-const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;background:var(--bg);color:var(--text);
+const 样式 = `
+:root{--u-side-w:220px}   /* 左侧栏宽度: 别的块(fixed 的面板)靠它避让 */
+.u-shell{position:fixed;inset:0;z-index:10;display:flex;background:var(--bg);color:var(--text);
   background-image:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(181,255,0,.04),transparent 60%);
   font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased}
   .u-shell h1,.u-shell p{margin:0}
@@ -148,6 +150,24 @@ const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;backgrou
   overflow:hidden;white-space:nowrap}.u-sb-item:hover{background:var(--surface);color:var(--text)}
   .u-sb-item.on{background:rgba(181,255,0,.08);color:var(--text);border:1px solid rgba(181,255,0,.2);
   padding:7px 9px}
+  /* 终端提示符: 等宽字体, 强调色, 套一个方框(像终端里的当前行标记) */
+  .u-prompt{display:inline-flex;align-items:center;justify-content:center;
+  min-width:22px;height:20px;padding:0 4px;box-sizing:border-box;
+  font-family:var(--mono,ui-monospace,Menlo,Consolas,monospace);font-weight:700;
+  font-size:12px;line-height:1;letter-spacing:-.5px;
+  color:var(--accent,#B5FF00);background:rgba(181,255,0,.1);
+  border:1px solid rgba(181,255,0,.42);border-radius:5px;
+  transition:background .16s,border-color .16s,box-shadow .16s}
+  .u-sb-item:hover .u-prompt{background:rgba(181,255,0,.18);border-color:rgba(181,255,0,.62)}
+  .u-sb-item.on .u-prompt{background:var(--accent,#B5FF00);color:#0a0a0a;
+  border-color:var(--accent,#B5FF00);box-shadow:0 0 12px rgba(181,255,0,.4)}
+  /* 调试模式: 跟着鼠标走的组件 hash 牌 */
+  .u-dbg-tip{position:fixed;z-index:2147483002;pointer-events:none;display:none;
+  max-width:min(440px,82vw);padding:4px 9px;border-radius:6px;
+  background:rgba(6,20,30,.95);color:#7fe3b0;border:1px solid rgba(46,230,160,.5);
+  font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 4px 16px rgba(0,0,0,.55)}
   .u-main{flex:1;position:relative;overflow:hidden;background:var(--u-wall,none) center/cover}
   .u-nm,.u-clock,.u-sub,.u-head h1{text-shadow:0 1px 3px rgba(0,0,0,.7)}/* 浅色壁纸上也看得清 */
   .u-page{position:absolute;inset:0;display:flex;flex-direction:column;padding:32px;overflow:auto}
@@ -162,8 +182,11 @@ const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;backgrou
   .u-acts{display:flex;align-items:center;gap:10px}.u-round{width:38px;height:38px;border-radius:50%;
   background:var(--surface);border:1px solid var(--border);color:var(--text-muted);cursor:pointer;
   font-size:16px}.u-round:hover{background:var(--surface-hover);color:var(--text)}
-  .u-tiles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.u-tile{position:relative;
-  background:var(--accent);color:#000;border-radius:999px;padding:10px 18px 10px 16px;font-size:14px;
+  .u-tiles{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;
+  scrollbar-width:none;-ms-overflow-style:none;padding-right:96px}
+  .u-tiles::-webkit-scrollbar{display:none}
+  .u-tile{position:relative;flex-shrink:0;
+  background:var(--accent);color:#000;border-radius:999px;padding:7px 13px;font-size:12.5px;
   font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;line-height:1}
   .u-tile:hover{filter:brightness(1.05)}
   /* 状态只用颜色区分, 不加文字和图标: 一眼扫过去, 需要细看再看 */
@@ -234,7 +257,7 @@ const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;backgrou
   border-top:1px solid var(--border)}.u-brow:first-child{border:0}.u-brow>b{min-width:90px}
   .u-brow .u-btn{padding:4px 11px;font-size:12px}
   @media(min-width:621px){.u-win:not(.u-w){left:calc(220px * var(--u-zoom,1))}}/* 放大的窗不盖左栏 */
-  @media(max-width:620px){.u-side{display:none}.u-page{padding:12px}
+  @media(max-width:620px){.u-side{display:none}:root{--u-side-w:0px}.u-page{padding:12px}
   .u-head{padding:8px;flex-wrap:wrap;gap:10px}.u-bar [data-min]{display:none}}`;   // 窄屏没有左栏, 收起了就找不回来
 // ✂ 框样式
 // 弹窗、表单、按钮、提示条的样式: 对话框段用的就这些, 借对话框的块一起借它(别的块的 root 里也认 u- 类名)
@@ -265,10 +288,11 @@ const 框样式 = `.u-ov button,.u-ov input,.u-ov select{font-family:inherit}.u-
 // 左侧栏(桌面、开着的窗、给别的块的插槽) + 顶栏(品牌、时钟、⚙、每块一个亮框) + 桌面; 窗和弹窗都盖在上面
 const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">
   Colony</span></div><div class="u-sb-list">
+  <div class="u-sb-item" id="u-agent" title="跟 agent 说话: 你要做什么, 它去做"><span class="u-prompt">:&gt;</span> agent</div>
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.3</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.4</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
@@ -998,10 +1022,12 @@ const 装配台 = {
   async 亮框() {
     const wrap = $('u-tiles'), bs = 在Colony() === true && await ctx.call('stem.blocks');
     if (!wrap) return;
-    wrap.innerHTML = !bs ? '<span class="u-sub">单独打开</span>' : bs.map(b => '<div class="u-tile'
+    // 侧栏第一格已经是 agent 了, 顶部这排不再重复它
+    const 排 = (bs || []).filter(b => b.id !== 'petri:agent');
+    wrap.innerHTML = !bs ? '<span class="u-sub">单独打开</span>' : 排.map(b => '<div class="u-tile'
       + `${b.enabled === false ? ' u-off' : ''}" data-id="${esc(b.id)}" data-st="${装配台.状态(b)[1] || ''}"`
       + `><span>${esc(b.name || b.id)}</span></div>`).join('');
-    if (bs.length) 反馈.块(bs);
+    if (排.length) 反馈.块(排);
     wrap.onclick = wrap.oncontextmenu = e => { // 右键亮框是这一块的菜单
       const t = e.target.closest('.u-tile'), k = t && 'block:' + t.dataset.id;
       if (!t) return;
@@ -1213,6 +1239,100 @@ const 装配台 = {
 // ═ 设置 · 跟着: 对话框, 动作, 装配台, 自报卡 ═
 // 设置 = 界面块自己的窗(亮框「界面」): 界面样式五项(字体、缩放、圆角、强调色、壁纸)存 settings:ui.styles, 立即生效;
 // 每块一行开关、Colony 一排按钮, 都照动作表画。⚙ 开的是 Stem 自己的面板(单独打开没有 Stem, 就开这一页)
+// ═ 调试 · 给每个组件一个像 commit 短哈希的号, 鼠标停上去就浮出来
+// 关着的时候一点开销都没有: 不挂监听、不建元素、不改页面
+const 调试 = {
+  开: false, 牌: null, 表中: new WeakMap(), 挂过: false,
+  // 哈希: 6 位十六进制, 和 commit 短哈希一个观感。
+  // 身份要稳 —— 同一个组件, 开合窗口、别的块重挂、周围多几个元素, 号都不许变。
+  // 所以: 有 id 就以它为锚往上不再记; 没有 id 才用同类兄弟里的序号(只数标签+类名都一样的,
+  // 周围插进别的元素不影响), 而不是"第几个孩子"那种一动就变的序号。
+  哈希(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const 有 = 调试.表中.get(el);
+    if (有) return 有;
+    const 段 = [];
+    let c = el, 深 = 0;
+    while (c && c.nodeType === 1 && 深 < 5) {
+      let s = c.tagName.toLowerCase();
+      if (c.id) { 段.unshift(s + '#' + c.id); break; }   // 有 id: 锚点, 往上不再记
+      const 类 = String(c.className || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.');
+      if (类) s += '.' + 类;
+      const 父 = c.parentElement;
+      if (父) {
+        const 同类 = [...父.children].filter(x => x.tagName === c.tagName
+          && String(x.className || '') === String(c.className || ''));
+        if (同类.length > 1) s += ':' + (同类.indexOf(c) + 1);
+      }
+      段.unshift(s);
+      c = 父; 深++;
+    }
+    const 签 = 段.join('>');
+    let h = 2166136261;
+    for (let i = 0; i < 签.length; i++) { h ^= 签.charCodeAt(i); h = Math.imul(h, 16777619); }
+    let g = (0x9e3779b9 ^ h) >>> 0;
+    g = Math.imul(g ^ (g >>> 15), 0x85ebca6b);
+    g = Math.imul(g ^ (g >>> 13), 0xc2b2ae35);
+    const 号 = ((g ^ (g >>> 16)) >>> 0).toString(16).padStart(8, '0').slice(0, 6);
+    调试.表中.set(el, 号);
+    return 号;
+  },
+  说明(el) { // 牌上写: 短号 + 它是什么
+    const cls = String(el.className || '').split(/\s+/).filter(Boolean).slice(0, 2).join('.');
+    return '#' + 调试.哈希(el) + '  <' + el.tagName.toLowerCase()
+      + (el.id ? '#' + el.id : '') + (cls ? '.' + cls : '') + '>';
+  },
+  拿() {
+    if (!调试.牌 || !调试.牌.isConnected) {
+      // 先把遗留的牌都收掉: 块重启后新对象认不得旧元素, 它们会一直挂在 body 上
+      document.querySelectorAll('.u-dbg-tip').forEach(x => x.remove());
+      const b = document.createElement('div');
+      b.className = 'u-dbg-tip';
+      document.body.appendChild(b);
+      调试.牌 = b;
+    }
+    return 调试.牌;
+  },
+  出(e, el) {
+    const b = 调试.拿();
+    el.dataset.dbgHash = 调试.哈希(el);   // 顺手挂在元素上, 开发者工具里也查得到
+    b.textContent = 调试.说明(el);
+    b.style.display = 'block';
+    b.style.left = Math.min(innerWidth - 10, e.clientX + 14) + 'px';
+    b.style.top = Math.min(innerHeight - 10, e.clientY + 18) + 'px';
+  },
+  收() { if (调试.牌) 调试.牌.style.display = 'none'; },
+  移(e) {   // 用 pointermove 而不是 mouseover: 静止时就停, 不在嵌套元素间反复闪
+    if (!调试.开) return;
+    const el = e.target;
+    if (!el || el.nodeType !== 1 || el === 调试.牌) return 调试.收();
+    调试.出(e, el);
+  },
+  // 监听全局只留一个: 块每次重启都是新对象、新的函数引用, 各自 addEventListener 就成了
+  // 好几份监听同时活着 —— 一次悬停冒出几个牌, 关了还清不干净。
+  // 所以只在 document 上挂一个固定的入口, 真正干活的是 window.__uDbg当前 指的那个。
+  装() {
+    if (!window.__uDbg挂) {
+      window.__uDbg挂 = e => { const f = window.__uDbg当前; if (f) f(e); };
+      document.addEventListener('pointermove', window.__uDbg挂, true);
+    }
+    window.__uDbg当前 = 调试.移;
+    调试.挂过 = true;
+  },
+  卸() {
+    window.__uDbg当前 = null;   // 入口还在, 但没人干活 = 等价于摘掉
+    调试.挂过 = false;
+    document.querySelectorAll('.u-dbg-tip').forEach(x => x.remove());
+    调试.牌 = null;
+  },
+  换(on) {
+    调试.开 = !!on;
+    document.querySelectorAll('.u-dbg-tip').forEach(x => { if (x !== 调试.牌) x.remove(); });
+    if (调试.开) 调试.装(); else 调试.卸();
+    return 调试.开;
+  },
+};
+
 const 设置 = {
   字体: { '默认': '', '衬线': 'Georgia,"Songti SC",SimSun,serif',
     '等宽': 'ui-monospace,"JetBrains Mono",Consolas,monospace' },
@@ -1229,13 +1349,43 @@ const 设置 = {
     let 墙 = v.wall;   // AI 画的存在次元口袋, 这里记 media: 键, 用时取原件转成本页网址
     if (墙 && 墙.startsWith('media:')) { try { const o = await ctx.call('data.get', { key: 墙, path: 'dataUrl' }); 墙 = URL.createObjectURL(await (await fetch(o)).blob()); } catch (e) { 墙 = ''; } }
     设('--u-wall', 墙 && `url("${墙.startsWith('blob:') ? 墙 : encodeURI(墙)}")`);
+    调试.换(!!v.debug);   // 调试模式跟着样式设置一起生效(重开界面也还是开着)
   },
   开: () => 装配台.开块(ctx.id),
-  stem() { // Stem 把面板画进这个窗; 关窗时还给它
+  stem() { // Stem 把面板画进这个窗; 关窗时还给它。顶上挂一条界面的开关(调试模式)
     const 有 = UI.wins.get('stem');
-    if (有) return 窗口.前(有.el);
+    if (有) { 设置.挂调试(有.el); return 窗口.前(有.el); }
     const w = 窗口.开('stem', 'block', 'Stem', '', () => ctx.call('stem.panel', {}).catch(() => { }));
-    return ctx.call('stem.panel', { el: w.el.querySelector('.u-wbody') }).then(() => undefined);
+    return ctx.call('stem.panel', { el: w.el.querySelector('.u-wbody') })
+      .then(() => { 设置.挂调试(w.el); }).catch(() => { });
+  },
+  挂调试(w) {   // ⚙ 打开的就是这个窗: 调试开关得在这儿, 藏进另一个页面等于没有
+    const 身 = w && w.querySelector('.u-wbody');
+    if (!身 || 身.querySelector('[data-dbg]')) return;
+    const 条 = document.createElement('div');
+    条.className = 'u-row u-dbg-bar';
+    条.innerHTML = '<label class="u-lab" style="margin:0">调试模式</label>';
+    const b = document.createElement('button');
+    b.className = 'u-btn';
+    b.dataset.dbg = '';
+    条.appendChild(b);
+    身.insertBefore(条, 身.firstChild);
+    设置.画调试(b);
+    b.onclick = () => 设置.切调试(b);
+  },
+  画调试(b) {
+    b.textContent = 调试.开 ? '🐞 开 · 鼠标停在任何组件上看它的 hash' : '🐞 关';
+    b.classList.toggle('on', 调试.开);
+  },
+  async 切调试(b) {
+    const v = (await ctx.kv.get('settings:ui.styles')) || {};
+    v.debug = !调试.开;
+    await ctx.kv.set('settings:ui.styles', v);
+    调试.换(v.debug);
+    设置.画调试(b);
+    const 另 = document.querySelector('.u-set [data-dbg]');
+    if (另) 设置.画调试(另);
+    对话框.提示(v.debug ? '调试模式开了: 鼠标停在任意组件上, 就浮出它的 hash' : '调试模式关了');
   },
   async 页(el) { // 样式那一栏只画一次(拖着滑条时块变了也不打断); 块和按钮每次重画
     if (!el.querySelector('.u-set')) {
@@ -1274,8 +1424,16 @@ const 设置 = {
         + '</span></label><input type="range" data-k="'
         + `${k}" min="${lo}" max="${hi}" step="${st}" value="${esc(cur)}" style="width:100%">`;
     }).join('') + '<label class="u-lab">皮肤</label><div class="u-row" data-skins>' + Object.keys(皮肤.套).map(x => `<button class="u-btn${x === 皮肤.当前 ? ' on' : ''}" data-skin="${esc(x)}">${esc(x)}</button>`).join('') + '</div>'
+      + '<label class="u-lab">调试模式</label><p class="u-hint">开: 每个组件有个像 commit 短哈希的号, 鼠标停上去就浮出来(6 位)</p>'
+      + '<div class="u-row"><button class="u-btn" data-dbg></button></div>'
       + '<label class="u-lab">录屏</label><div class="u-row"><button class="u-btn" data-rec></button></div>'
       + '<div class="u-row"><button class="u-btn" data-reset>恢复默认</button></div>';
+    { // 调试模式: 存 settings:ui.styles.debug, 开着就一直挂着
+      const db = el.querySelector('[data-dbg]');
+      const 画 = () => 设置.画调试(db);
+      db.onclick = () => 设置.切调试(db);
+      画();
+    }
     { // 录屏授权: 人在这点一次(浏览器规定要人点), 本页之后 agent 随时录, 不用再弹; 再点收回
       const rb = el.querySelector('[data-rec]'), 画 = () => { const s = 演示.状态(); rb.textContent = s.已授权 ? '🎬 已授权录屏 · 点这里收回' : '🎬 授权录屏(选「这个标签页」)'; rb.classList.toggle('on', s.已授权); };
       rb.onclick = async () => { if (演示.状态().已授权) 演示.收(); else { 演示.备(); const b = ctx.root.querySelector('.u-arm'); if (b) b.click(); } setTimeout(画, 400); setTimeout(画, 3000); };
@@ -2457,7 +2615,16 @@ ctx.cleanup(() => {
   ['--sans', '--radius-lg', '--u-zoom'].forEach(p => document.documentElement.style.removeProperty(p));
 });
 $('u-set').onclick = () => 动作.人做('colony', colony.has('stem.panel') ? 'Stem 面板' : '设置');
+$('u-agent').onclick = () => {   // 一切皆对话: agent 是侧栏第一格, 点它就是把对话栏叫出来
+  $('u-agent').classList.add('on');
+  $('u-desk').classList.remove('on');
+  // 直接叫 agent.open, 不走「打开窗口」: 那条路看到有窗就只提到前面, 不会展开对话栏
+  if (colony.has('agent.open')) Promise.resolve(colony.call('agent.open', {})).catch(() => { });
+  else 动作.人做('block:petri:agent', '打开');
+};
 $('u-desk').onclick = () => { // 看桌面 = 窗都收到左栏; 没有开着的窗也说一声
+  $('u-desk').classList.add('on');
+  $('u-agent').classList.remove('on');
   const 开 = [...UI.wins.values()].filter(w => !w.el.classList.contains('u-min'));
   开.forEach(w => 窗口.收(w));
   if (!开.length) 对话框.提示('桌面上没有开着的窗');

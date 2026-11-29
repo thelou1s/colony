@@ -137,7 +137,13 @@ function 建() {
   const d = document.createElement('div');
   d.id = 'colony-pet';
   d.innerHTML = 宠.身;
-  if (宠.位) { d.style.left = 宠.位.x + 'px'; d.style.top = 宠.位.y + 'px'; d.style.right = 'auto'; }
+  if (宠.位) {
+    // 存下来的坐标可能已经在屏幕外(换过窄屏、窗口变小过), 钳回来
+    const x = Math.max(0, Math.min(Math.max(0, innerWidth - 100), 宠.位.x));
+    const y = Math.max(0, Math.min(Math.max(0, innerHeight - 100), 宠.位.y));
+    d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.right = 'auto';
+    宠.位 = { x, y };
+  }
   document.body.appendChild(d);
   const b = document.createElement('div');
   b.id = 'colony-pet-bub';
@@ -153,42 +159,64 @@ function 挪泡() {
   if (!宠.根 || !宠.泡) return;
   const b = 宠.泡, r = 宠.根.getBoundingClientRect(), M = 8, GAP = 11;
   b.style.left = '0px'; b.style.top = '0px'; b.style.right = 'auto';
-  const w = b.offsetWidth, h = b.offsetHeight;
+  const w = b.offsetWidth, h = b.offsetHeight, 视W = innerWidth, 视H = innerHeight;
+  // 四边还剩多少空地(都扣掉间距和边距)
   const 空 = {
-    left: r.left - GAP - M, right: innerWidth - r.right - GAP - M,
-    top: r.top - GAP - M, bottom: innerHeight - r.bottom - M,
+    left: r.left - GAP - M, right: 视W - r.right - GAP - M,
+    top: r.top - GAP - M, bottom: 视H - r.bottom - GAP - M,
   };
-  const 够 = { left: 空.left >= w, right: 空.right >= w, top: 空.top >= h, bottom: 空.bottom >= h };
+  const 需 = { left: w, right: w, top: h, bottom: h };
   const 序 = ['left', 'right', 'bottom', 'top'];
-  let side = 序.find(s => 够[s]);
-  if (!side) side = 序.slice().sort((a, c) => (空[c] - 空[a]))[0];
-  let x, y;
-  if (side === 'left') { x = r.left - GAP - w; y = r.top + r.height / 2 - h / 2; }
-  else if (side === 'right') { x = r.right + GAP; y = r.top + r.height / 2 - h / 2; }
-  else if (side === 'top') { x = r.left + r.width / 2 - w / 2; y = r.top - GAP - h; }
-  else { x = r.left + r.width / 2 - w / 2; y = r.bottom + GAP; }
-  x = Math.max(M, Math.min(innerWidth - w - M, x));
-  y = Math.max(M, Math.min(innerHeight - h - M, y));
+  const 位 = s => s === 'left' ? [r.left - GAP - w, r.top + r.height / 2 - h / 2]
+    : s === 'right' ? [r.right + GAP, r.top + r.height / 2 - h / 2]
+      : s === 'top' ? [r.left + r.width / 2 - w / 2, r.top - GAP - h]
+        : [r.left + r.width / 2 - w / 2, r.bottom + GAP];
+  const 钳 = (x, y) => [                                    // 钳进视窗, 气泡比屏幕还大时贴左上
+    Math.max(M, Math.min(Math.max(M, 视W - w - M), x)),
+    Math.max(M, Math.min(Math.max(M, 视H - h - M), y)),
+  ];
+  const 压住 = (x, y) => x < r.right && x + w > r.left && y < r.bottom && y + h > r.top;
+
+  let side = 序.find(s => 空[s] >= 需[s]) || 序.slice().sort((a, c) => 空[c] - 空[a])[0];
+  let [x, y] = 钳(...位(side));
+  // 钳完可能盖住宠物(窄屏 / 长句): 换个不压的边再试; 都不行就留在原处
+  if (压住(x, y)) for (const s of 序) {
+    if (s === side) continue;
+    const [nx, ny] = 钳(...位(s));
+    if (!压住(nx, ny)) { side = s; x = nx; y = ny; break; }
+  }
+
+  // 箭头朝向按「气泡实际落在宠物的哪一边」定, 不按最初挑的那边 ——
+  // 钳制会把气泡挪走, 原来挑的那边可能早就不是它真正所在的位置了:
+  // 小屏上气泡被挤到最左, 箭头却还指着右边, 看着就是"位置不对"
+  const 实side = (() => {
+    if (x + w <= r.left + 2) return 'left';        // 整个在宠物左边
+    if (x >= r.right - 2) return 'right';
+    if (y + h <= r.top + 2) return 'top';
+    if (y >= r.bottom - 2) return 'bottom';
+    const dx = (r.left + r.width / 2) - (x + w / 2), dy = (r.top + r.height / 2) - (y + h / 2);
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'left' : 'right') : (dy > 0 ? 'top' : 'bottom');
+  })();
   b.style.left = Math.round(x) + 'px';
   b.style.top = Math.round(y) + 'px';
   // 箭头: 贴着靠宠物那一侧, 沿边对准宠物中心, 碰边就钳在圆角内
   const ar = b.querySelector('.cbArrow');
   if (ar) {
-    ar.className = 'cbArrow side-' + side;
+    ar.className = 'cbArrow side-' + 实side;
     ar.style.left = ar.style.top = ar.style.right = ar.style.bottom = '';
-    const 横 = (side === 'left' || side === 'right');
+    const 横 = (实side === 'left' || 实side === 'right');
     const 宠心 = 横 ? (r.top + r.height / 2 - y) : (r.left + r.width / 2 - x);
     const 边 = 横 ? h : w;
     const off = Math.max(15, Math.min(边 - 15, 宠心)) - 5;
-    if (side === 'left') ar.style.right = '-5.5px';
-    else if (side === 'right') ar.style.left = '-5.5px';
-    else if (side === 'top') ar.style.top = '-5.5px';
+    if (实side === 'left') ar.style.right = '-5.5px';
+    else if (实side === 'right') ar.style.left = '-5.5px';
+    else if (实side === 'top') ar.style.top = '-5.5px';
     else ar.style.bottom = '-5.5px';
     if (横) ar.style.top = Math.round(off) + 'px';
     else ar.style.left = Math.round(off) + 'px';
   }
-  b.style.setProperty('--cbO', side === 'left' ? '100% 50%' : side === 'right' ? '0% 50%'
-    : side === 'top' ? '50% 100%' : '50% 0%');
+  b.style.setProperty('--cbO', 实side === 'left' ? '100% 50%' : 实side === 'right' ? '0% 50%'
+    : 实side === 'top' ? '50% 100%' : '50% 0%');
 }
 // 保: 一直挂着不自动收(聊天时用), 换下一条才盖掉
 function 说(t, 保) {
@@ -567,6 +595,18 @@ const 登 = (path, fn, desc, schema) => ctx.provide(path, fn, { desc, schema, fr
   return { on: 宠.开 };
 }, '开或关这只蓝藻: {on:false} 收起来, {on:true} 放出来, 不给就是切换; 记在 kv, 重开界面还在',
   { on: 'boolean?' });
+登('pet.home', a => {   // 回右上角: 位置拖丢了、或者窄屏把坐标钳歪了, 一句话叫回来
+  宠.位 = null;
+  ctx.kv.del(位键).catch(() => { });
+  if (宠.根) { 宠.根.style.left = ''; 宠.根.style.top = ''; 宠.根.style.right = ''; }
+  if (a && typeof a.x === 'number' && typeof a.y === 'number') {
+    宠.位 = { x: a.x, y: a.y };
+    ctx.kv.set(位键, 宠.位).catch(() => { });
+    if (宠.根) { 宠.根.style.left = a.x + 'px'; 宠.根.style.top = a.y + 'px'; 宠.根.style.right = 'auto'; }
+  }
+  if (宠.泡) 挪泡();
+  return { 位置: 宠.位 || '右上角默认' };
+}, '把宠物挪回右上角(或挪到指定坐标): 不给参数就回默认位', { x: 'number?', y: 'number?' });
 登('pet.say', a => 说(String((a && a.text) || '')),
   '让蓝藻说一句话(气泡弹在它旁边, 3 秒后自己消失)', { text: 'string' });
 登('pet.talk', a => {

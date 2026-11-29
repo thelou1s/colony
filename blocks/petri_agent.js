@@ -56,20 +56,21 @@ font:13px/1.5 var(--sans,-apple-system,"PingFang SC","Microsoft YaHei",sans-seri
 box-shadow:0 -2px 20px rgba(0,0,0,.3);box-sizing:border-box}#agent-dock *{box-sizing:border-box}
 #agent-dock button{cursor:pointer}
 #agent-dock.ag-solo #agent-min,#agent-dock.ag-solo #agent-side,#agent-dock.ag-solo #agent-grip{display:none}
-#agent-dock.ag-solo #agent-bar{cursor:default}#agent-dock.collapsed{width:52px;height:52px;border-radius:50%;
+#agent-dock.ag-solo #agent-bar{cursor:default}#agent-dock.collapsed{display:none;width:52px;height:52px;border-radius:50%;
 border:var(--bd2);cursor:grab;background:rgba(0,0,0,.72);backdrop-filter:blur(14px);align-items:center;
 justify-content:center;font-size:22px;transition:transform .15s;user-select:none}
 #agent-dock.collapsed:hover{transform:scale(1.08);border-color:var(--a)}
 #agent-dock.collapsed.dragging{cursor:grabbing;transition:none}
 #agent-dock.collapsed>*:not(.ag-fab){display:none}
-/* 展开时球不消失, 浮在面板外侧当把手: 点它收起, 收起时点它展开 —— 同一个按钮来回切 */
-#agent-dock.expanded .ag-fab{display:flex;position:fixed;width:44px;height:44px;z-index:131;
-border-radius:50%;border:var(--bd2);background:rgba(0,0,0,.66);backdrop-filter:blur(14px);
-align-items:center;justify-content:center;font-size:19px;cursor:pointer;
-box-shadow:0 2px 14px rgba(0,0,0,.42);transition:transform .15s,border-color .15s;user-select:none}
-#agent-dock.expanded .ag-fab:hover{transform:scale(1.08);border-color:var(--a)}
+/* 那个浮动圆球去掉: 入口统一走左侧栏的「:> agent」。
+   元素和代码路径留着(拖拽、开合都还指着它), 只是永远不显示 */
+#agent-dock .ag-fab{display:none}
 #agent-dock.ag-solo .ag-fab{display:none}
 #agent-dock.expanded.ag-bottom{bottom:0;left:0;right:0;height:var(--dock-h,420px);border-top:var(--bd)}
+#agent-dock.expanded.ag-bottom:not(.ag-solo){left:var(--u-side-w,0px)}
+/* 高度/宽度自适应窗口: 记下的像素只是想要的大小, 窗口变小时不许顶出屏幕 */
+#agent-dock.expanded.ag-bottom{height:min(var(--dock-h,420px),calc(100vh - 48px))}
+#agent-dock.expanded.ag-right{width:min(var(--dock-w,420px),calc(100vw - 48px))}
 #agent-dock.expanded.ag-right{top:0;bottom:0;right:0;width:var(--dock-w,420px);border-left:var(--bd)}
 #agent-grip{position:absolute;z-index:1}.ag-bottom #agent-grip{top:-3px;left:0;right:0;height:8px;
 cursor:ns-resize}.ag-right #agent-grip{left:-3px;top:0;bottom:0;width:8px;cursor:ew-resize}
@@ -226,7 +227,10 @@ const 骨架 = {
       .forEach(([c, v]) => d.classList.toggle(c, !!v));
     d.style.bottom = on ? '' : p.fabB + 'px';
     d.style.right = on ? '' : p.fabR + 'px';
-    d.style.setProperty('--dock-h', 骨架.独 ? '100vh' : p.h + 'px');
+    // p.h 可能存成 null: 直接拼会变成 "nullpx", 高度失效 → 面板被内容撑到几千像素, 盖住整页
+    const 算高 = () => Math.round(Math.max(260, Math.min(innerHeight - 120, innerHeight * 0.66)));
+    const 高 = Number(p.h) > 0 ? Number(p.h) : 算高();
+    d.style.setProperty('--dock-h', 骨架.独 ? '100vh' : 高 + 'px');
     d.style.setProperty('--dock-w', p.w + 'px');
     骨架.摆球();
   },
