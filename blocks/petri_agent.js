@@ -2778,8 +2778,14 @@ const 通话 = {
     if (!骨架.dock) return;
     大脑选择.设.类.push('realtime');
     引擎.完.push(() => 通话.告 && 通话.告());
-    骨架.$('agent-clear').insertAdjacentHTML('beforebegin',
-      '<button class="ag-ic" id="agent-call" title="语音通话">📞</button>');
+    // 📞 放输入行里、🎤 右边: 两个都是"说话"相关的入口, 摆一起顺手;
+    // 🎤 是语音之前就装好的(语音.装 先跑), 所以插在它后面
+    {
+      const 麦 = 骨架.$('agent-mic');
+      const 甲 = '<button id="agent-call" title="语音通话">📞</button>';
+      if (麦) 麦.insertAdjacentHTML('afterend', 甲);
+      else 骨架.$('agent-send').insertAdjacentHTML('beforebegin', 甲);
+    }
     骨架.$('agent-bar').insertAdjacentHTML('afterend',
       '<div id="agent-talk"></div><style>#agent-talk{padding:4px 16px;'
       + 'font-size:12px;color:var(--a);border-bottom:var(--bd)}'
