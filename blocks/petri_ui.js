@@ -165,11 +165,7 @@ const 样式 = `.u-shell{position:fixed;inset:0;z-index:10;display:flex;backgrou
   .u-tiles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.u-tile{position:relative;
   background:var(--accent);color:#000;border-radius:999px;padding:10px 18px 10px 16px;font-size:14px;
   font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;line-height:1}
-  .u-tile:hover{filter:brightness(1.05)}.u-tile.u-off{opacity:.45}.u-reset{position:absolute;top:-6px;
-  right:-6px;min-width:20px;height:20px;border-radius:10px;padding:0;background:var(--surface);
-  border:1px solid var(--border);color:var(--text-muted);cursor:pointer;font-size:11px;line-height:1;
-  display:flex;align-items:center;justify-content:center}
-  .u-reset:hover{color:var(--accent);border-color:var(--accent)}.u-err{background:var(--danger);color:#fff;
+  .u-tile:hover{filter:brightness(1.05)}.u-tile.u-off{opacity:.45}.u-err{background:var(--danger);color:#fff;
   width:18px;height:18px;border-radius:50%;font-size:12px;font-style:normal;display:flex;align-items:center;
   justify-content:center}.u-grid{position:relative;min-height:100%;flex-shrink:0}
   .u-empty{text-align:center;padding:80px 20px;color:var(--text-muted)}.u-card{position:absolute;width:92px;
@@ -1004,17 +1000,16 @@ const 装配台 = {
       + `${b.enabled === false ? ' u-off' : ''}" data-id="${esc(b.id)}" title="${esc(装配台.状态(b)[0])}`
       + `"><span>${esc(b.name || b.id)}</span>`
       + (装配台.状态(b)[1] === 'u-bad' ? '<i class="u-err">!</i>' : '')
-      + `${装配台.改过(b) ? '<button class="u-reset" title="恢复原版(改版留作备用)">↺</button>' : ''}</div>`).join('');
+      + '></div>').join('');
     if (bs.length) 反馈.块(bs);
     wrap.onclick = wrap.oncontextmenu = e => { // 右键亮框是这一块的菜单
-      const t = e.target.closest('.u-tile'), k = t && 'block:' + t.dataset.id,
-        重 = e.target.closest('.u-reset');
+      const t = e.target.closest('.u-tile'), k = t && 'block:' + t.dataset.id;
       if (!t) return;
       if (e.type === 'contextmenu') {
         e.preventDefault();
         e.stopPropagation();
         菜单.出(e.clientX, e.clientY, k).catch(x => 对话框.提示(x.message));
-      } else if (!重 && UI.wins.has(k)) 窗口.前(UI.wins.get(k).el);
+      } else if (UI.wins.has(k)) 窗口.前(UI.wins.get(k).el);
       else if (!重 || 对话框.两下(重, '')) 动作.人做(k, 重 ? '恢复原版' : '打开');
     };
   },
