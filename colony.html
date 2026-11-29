@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Colony v0.4.2</title>
+<title>Colony v0.4.3</title>
 <style>
 /* 裸壳页自用样式。颜色写死: 设计变量归界面块, 裸壳不依赖任何块 */
 html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;
@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"5b0fdb38a16b8c7e","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"6f3ccf76133d5656","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -10248,7 +10248,7 @@ const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head">
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.2</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.3</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
@@ -10980,8 +10980,7 @@ const 装配台 = {
     if (!wrap) return;
     wrap.innerHTML = !bs ? '<span class="u-sub">单独打开</span>' : bs.map(b => '<div class="u-tile'
       + `${b.enabled === false ? ' u-off' : ''}" data-id="${esc(b.id)}" data-st="${装配台.状态(b)[1] || ''}"`
-      + `"><span>${esc(b.name || b.id)}</span>`
-      + '></div>').join('');
+      + `><span>${esc(b.name || b.id)}</span></div>`).join('');
     if (bs.length) 反馈.块(bs);
     wrap.onclick = wrap.oncontextmenu = e => { // 右键亮框是这一块的菜单
       const t = e.target.closest('.u-tile'), k = t && 'block:' + t.dataset.id;
