@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"793e06571265b629","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"639964e7c9017165","parent":"dea0d2ff0022bc93","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -10793,7 +10793,7 @@ const 动作 = {
     ],
     colony: [
       ['设置', () => 设置.开()],
-      ['换皮肤', (o, v) => 皮肤.换(v), '?经典 / 视窗'],
+      ['换皮肤', (o, v) => 皮肤.换(v), '?经典 / 视窗 / 深海'],
       ['随机壁纸', () => 壁纸.随机()],
       ['AI 画壁纸', (o, v) => 壁纸.画(v), '想要什么样的', () => colony.has('ai.image') || '先在 AI 配置里给「图片」选个模型'],
       ['Stem 面板', () => 设置.stem(), 0, () => colony.has('stem.panel') || 在Colony('这版 Stem 没有面板')],
@@ -12230,6 +12230,40 @@ const 皮肤 = {
   当前: '经典',
   套: {
     经典: { 名: '经典', css: '' },
+    // 深海: 纯 CSS 画的, 不加载图片、不耗流量、断网也在。
+    // 三层光斑 + 一层水波叠加, 整体 filter:blur 抹软, 只留模糊的色块感
+    深海: {
+      名: '深海',
+      css: `/* 渐变铺在最外层: 侧栏是半透明的, 底下有海水它才透得出蓝 */
+  .u-shell[data-skin="深海"]{background:
+    radial-gradient(ellipse 70% 55% at 50% -10%,rgba(90,200,255,.28),transparent 62%),
+    radial-gradient(ellipse 45% 38% at 18% 28%,rgba(30,120,200,.22),transparent 70%),
+    radial-gradient(ellipse 50% 42% at 82% 62%,rgba(20,80,160,.26),transparent 72%),
+    radial-gradient(ellipse 40% 30% at 60% 92%,rgba(10,40,90,.4),transparent 75%),
+    linear-gradient(178deg,#0a2a52 0%,#08203f 32%,#061527 62%,#030a14 100%) center/cover no-repeat}
+  .u-shell[data-skin="深海"] .u-main,
+  .u-shell[data-skin="深海"] .u-page{background:transparent}
+  /* 高斯模糊的水团, 让边缘不硬 */
+  .u-shell[data-skin="深海"]::before{content:"";position:absolute;inset:-8%;pointer-events:none;
+    z-index:0;
+    background:
+      radial-gradient(circle 22vmax at 28% 22%,rgba(120,220,255,.14),transparent 68%),
+      radial-gradient(circle 18vmax at 74% 48%,rgba(70,170,240,.12),transparent 70%),
+      radial-gradient(circle 26vmax at 46% 84%,rgba(20,70,140,.2),transparent 72%);
+    filter:blur(58px)}
+  /* 极淡的水纹, 横向拉长 */
+  .u-shell[data-skin="深海"]::after{content:"";position:absolute;inset:0;pointer-events:none;
+    z-index:0;
+    background:repeating-linear-gradient(178deg,rgba(150,225,255,.035) 0 1px,transparent 1px 9px);
+    filter:blur(3px);opacity:.55}
+  .u-shell[data-skin="深海"]>*{position:relative;z-index:1}
+  .u-shell[data-skin="深海"] .u-side{background:rgba(4,18,36,.42);backdrop-filter:blur(22px);
+    border-right:1px solid rgba(120,200,255,.12)}
+  .u-shell[data-skin="深海"] .u-head{background:transparent}
+  .u-shell[data-skin="深海"] .u-nm{color:#eaf6ff}
+  .u-shell[data-skin="深海"] .u-ico{background:rgba(120,200,255,.1);border-color:rgba(120,200,255,.18)}
+  .u-shell[data-skin="深海"] .u-ico:hover{background:rgba(120,200,255,.2)}`,
+    },
     视窗: {
       名: '视窗',
       css: `.u-shell[data-skin="视窗"]{--u-tb:52px}
