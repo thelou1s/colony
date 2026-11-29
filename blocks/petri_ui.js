@@ -268,7 +268,7 @@ const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head">
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.1</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.2</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
@@ -1011,15 +1011,21 @@ const 装配台 = {
         e.stopPropagation();
         菜单.出(e.clientX, e.clientY, k).catch(x => 对话框.提示(x.message));
       } else if (UI.wins.has(k)) 窗口.前(UI.wins.get(k).el);
-      else if (!重 || 对话框.两下(重, '')) 动作.人做(k, 重 ? '恢复原版' : '打开');
+      else 动作.人做(k, '打开');   // 单击直接打开; 点两下确认只留给「恢复原版」那种危险操作
     };
   },
   async 开块(id, 说明) { // 标题栏的 ⋯ 是这块的菜单; 单独打开时只有界面块自己。说明 = 只看自报卡
     const 键 = (说明 ? 'about:' : 'block:') + id, 有 = UI.wins.get(键), 在 = 在Colony() === true;
     if (有) return 窗口.前(有.el);
     const b = 在 ? (await 动作.对象('block:' + id))[1] : { id, name: '界面' }, 页 = 装配台.页(id);
-    if (!说明 && id !== ctx.id && !(页 && 页.offsetHeight > 0) && b.running && (b.about || {}).open)
-      return ctx.call(b.about.open, {});   // 没页面、自报写了「打开」(全能 agent 展开对话栏): 直接开, 不开空窗
+    // 没页面、自报写了「打开」的块(全能 agent 是展开对话栏): 先走它,
+    // 但它可能因为「对话栏已经展开」之类的原因什么都不做 —— 那样人点了以为没反应。
+    // 所以调完再验一次: 还是没窗口、也没觉出变化, 就退回普通的块窗口(自报卡 + 按钮), 有反应总比静默好。
+    if (!说明 && id !== ctx.id && !(页 && 页.offsetHeight > 0) && b.running && (b.about || {}).open) {
+      const 前 = 装配台.印();
+      try { await ctx.call(b.about.open, {}); } catch (e) { /* 调不动就走下面的普通窗口 */ }
+      if (装配台.印() !== 前) return;
+    }
     const w = 窗口.开(键, 'block', (说明 ? '说明 · ' : '') + (b.name || id),
       在 ? '<button data-a title="这块能做的事">⋯</button>' : '', () => {
         const r = w.el.querySelector('.u-wbody > [data-block-id]');   // 搬进来的页送回原处
@@ -1046,6 +1052,8 @@ const 装配台 = {
     身.firstChild.onclick = 装配台.点钮;
     await 自报卡.挂(卡, b.id).catch(e => { 卡.textContent = e.message; });
   },
+  印: () => [innerWidth, innerHeight, document.querySelectorAll('.u-win').length,
+    (document.getElementById('agent-dock') || {}).className || ''].join('|'),   // 粗略指纹: 有没有多出窗口/对话栏开合变了
   行: b => `<div class="u-brow"><b>${esc(b.name || b.id)}</b><span class="u-hint">第 ${b.version || 1}`
     + ` 版</span><span class="u-tag ${装配台.状态(b)[1]}">${esc(装配台.状态(b)[0])}</span>`
     + `${装配台.改过(b) ? '<span class="u-tag u-warn">改过</span>' : ''}<i style="flex:1"></i>`
