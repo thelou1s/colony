@@ -252,6 +252,8 @@ const 骨架 = {
     if (!不记) 骨架.pos.open = 骨架.open;
     if (!不记) 骨架.keep();
     骨架.apply();
+    // 开合告诉外面一声: 界面块靠它切「桌面 / TUI」两个视图
+    try { document.dispatchEvent(new CustomEvent('colony:agent-toggle', { detail: { open: 骨架.open } })); } catch (e) { }
     if (!on) return;
     const c = 骨架.$('agent-convo');
     c.scrollTop = c.scrollHeight;   // 收着时对话区不显示, 滚动位置会丢
@@ -3522,6 +3524,7 @@ Object.entries({ open: '切会话', remove: '删会话', clear: '清空', create
 }, '声明「现在必须用户出手才能继续」(要他拍板、要他选、要他确认): 说一声就能让提醒块开始叮; '
   + '{on:false} 撤销', { on: 'boolean?' });
 登记('agent.open', () => { 骨架.expand(true); return true; }, '展开 agent 对话栏, 光标放进输入框', {});
+登记('agent.close', () => { 骨架.expand(false); return true; }, '收起 agent 对话栏(切回桌面视图时用)', {});
 登记('agent.compact', async () => ({ ok: await 手压(), why: 引擎.没压 }), '手动压缩当前会话: 回 {ok, why(没压成的原因)}', {});
 登记('agent.prompt', async () => { // 和引擎每轮做的一样: 先拿工具表(目录跟着它), 再拼系统提示
   const tools = await 工具表.list();

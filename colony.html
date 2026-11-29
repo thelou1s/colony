@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Colony v0.4.4</title>
+<title>Colony v0.5.0</title>
 <style>
 /* 裸壳页自用样式。颜色写死: 设计变量归界面块, 裸壳不依赖任何块 */
 html,body{margin:0;height:100%;background:#0a0a0a;color:#fafafa;
@@ -12,7 +12,7 @@ font-family:-apple-system,"PingFang SC",sans-serif}
 </style>
 </head>
 <body>
-<!--COLONY-LINEAGE {"id":"17847e480ed26e94","parent":"6f3ccf76133d5656","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
+<!--COLONY-LINEAGE {"id":"44f4fa52df3eb7aa","parent":"17847e480ed26e94","blocks":[{"id":"petri:ai","version":6},{"id":"petri:agent","version":1},{"id":"petri:bridge","version":1},{"id":"petri:ui","version":1},{"id":"petri:porter","version":1},{"id":"petri:code","version":1},{"id":"petri:workflow","version":1},{"id":"petri:plugin-manager","version":2},{"id":"petri:local","version":1},{"id":"petri:doing","version":1},{"id":"petri:pet","version":1}]}-->
 <div id="colony-root"></div>
 <script id="stem" type="colony/stem">
 // ✂ 跑块
@@ -4606,6 +4606,8 @@ const 骨架 = {
     if (!不记) 骨架.pos.open = 骨架.open;
     if (!不记) 骨架.keep();
     骨架.apply();
+    // 开合告诉外面一声: 界面块靠它切「桌面 / TUI」两个视图
+    try { document.dispatchEvent(new CustomEvent('colony:agent-toggle', { detail: { open: 骨架.open } })); } catch (e) { }
     if (!on) return;
     const c = 骨架.$('agent-convo');
     c.scrollTop = c.scrollHeight;   // 收着时对话区不显示, 滚动位置会丢
@@ -7876,6 +7878,7 @@ Object.entries({ open: '切会话', remove: '删会话', clear: '清空', create
 }, '声明「现在必须用户出手才能继续」(要他拍板、要他选、要他确认): 说一声就能让提醒块开始叮; '
   + '{on:false} 撤销', { on: 'boolean?' });
 登记('agent.open', () => { 骨架.expand(true); return true; }, '展开 agent 对话栏, 光标放进输入框', {});
+登记('agent.close', () => { 骨架.expand(false); return true; }, '收起 agent 对话栏(切回桌面视图时用)', {});
 登记('agent.compact', async () => ({ ok: await 手压(), why: 引擎.没压 }), '手动压缩当前会话: 回 {ok, why(没压成的原因)}', {});
 登记('agent.prompt', async () => { // 和引擎每轮做的一样: 先拿工具表(目录跟着它), 再拼系统提示
   const tools = await 工具表.list();
@@ -10145,6 +10148,19 @@ const 样式 = `
   .u-sb-item:hover .u-prompt{background:rgba(181,255,0,.18);border-color:rgba(181,255,0,.62)}
   .u-sb-item.on .u-prompt{background:var(--accent,#B5FF00);color:#0a0a0a;
   border-color:var(--accent,#B5FF00);box-shadow:0 0 12px rgba(181,255,0,.4)}
+  /* 双视图: 桌面 / TUI 平级切换。右边主区整块换, 左边栏不动。
+     切换要"瞬间"但不生硬: 120ms 的透明度过渡, 短到像直接跳过去 */
+  .u-page{transition:opacity .12s linear}
+  body.u-tui-on .u-page{opacity:0;pointer-events:none}
+  /* TUI 视图: agent 面板铺满右侧主区(侧栏右边到屏幕右缘), 顶到顶、落到底 */
+  body.u-tui-on #agent-dock.expanded.ag-bottom{
+    left:var(--u-side-w,0px)!important;top:0!important;right:0!important;bottom:0!important;
+    height:auto!important;width:auto!important;border:0!important;border-radius:0!important;
+    box-shadow:none!important}
+  body.u-tui-on #agent-grip{display:none}   /* 铺满时没有边可以拖 */
+  /* TUI 视图下把宠物收起来: 它浮在对话上会挡字, 而这一屏是要读的 */
+  body.u-tui-on #colony-pet, body.u-tui-on #colony-pet-bub{display:none!important}
+  body.u-tui-on #agent-dock.expanded .ag-fab{display:none}
   /* 调试模式: 跟着鼠标走的组件 hash 牌 */
   .u-dbg-tip{position:fixed;z-index:2147483002;pointer-events:none;display:none;
   max-width:min(440px,82vw);padding:4px 9px;border-radius:6px;
@@ -10272,11 +10288,11 @@ const 框样式 = `.u-ov button,.u-ov input,.u-ov select{font-family:inherit}.u-
 // 左侧栏(桌面、开着的窗、给别的块的插槽) + 顶栏(品牌、时钟、⚙、每块一个亮框) + 桌面; 窗和弹窗都盖在上面
 const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">
   Colony</span></div><div class="u-sb-list">
-  <div class="u-sb-item" id="u-agent" title="跟 agent 说话: 你要做什么, 它去做"><span class="u-prompt">:&gt;</span> agent</div>
+  <div class="u-sb-item" id="u-agent" title="TUI: 一切皆对话。你要做什么, 它去做"><span class="u-prompt">:&gt;</span> TUI（全能agent）</div>
   <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.4.4</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.5.0</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
@@ -12599,16 +12615,12 @@ ctx.cleanup(() => {
   ['--sans', '--radius-lg', '--u-zoom'].forEach(p => document.documentElement.style.removeProperty(p));
 });
 $('u-set').onclick = () => 动作.人做('colony', colony.has('stem.panel') ? 'Stem 面板' : '设置');
-$('u-agent').onclick = () => {   // 一切皆对话: agent 是侧栏第一格, 点它就是把对话栏叫出来
-  $('u-agent').classList.add('on');
-  $('u-desk').classList.remove('on');
-  // 直接叫 agent.open, 不走「打开窗口」: 那条路看到有窗就只提到前面, 不会展开对话栏
+$('u-agent').onclick = () => {   // TUI 视图: 右边整块换成对话
+  if (typeof 双视图 !== 'undefined') return 双视图.换('tui');
   if (colony.has('agent.open')) Promise.resolve(colony.call('agent.open', {})).catch(() => { });
-  else 动作.人做('block:petri:agent', '打开');
 };
-$('u-desk').onclick = () => { // 看桌面 = 窗都收到左栏; 没有开着的窗也说一声
-  $('u-desk').classList.add('on');
-  $('u-agent').classList.remove('on');
+$('u-desk').onclick = () => { // 桌面视图: 右边整块换回块和小应用; 开着的窗都收到左栏
+  if (typeof 双视图 !== 'undefined') 双视图.换('desk');
   const 开 = [...UI.wins.values()].filter(w => !w.el.classList.contains('u-min'));
   开.forEach(w => 窗口.收(w));
   if (!开.length) 对话框.提示('桌面上没有开着的窗');
@@ -12668,11 +12680,53 @@ console.log('rec ok');
   { hideAgent: 'boolean?' });
 登记('ui.rec.stop', a => 演示.停(a || {}), '停录, 这段存成 media:<name>.webm(次元口袋能看), 回 {key, 秒, 字节}', { name: 'string?' });
 登记('ui.rec.release', () => 演示.收(), '收回录屏授权(停掉共享)', {});
+// 双视图 · 桌面和 TUI 是平级的两个视图: 点哪个, 右边主区整块换成哪个, 左边栏不动
+// 状态存 kv 的 settings:ui.view, 重开界面还停在原来那个
+const 双视图 = {
+  当前: 'desk',
+  条() {
+    document.body.classList.toggle('u-tui-on', 双视图.当前 === 'tui');
+    const a = $('u-agent'), d = $('u-desk');
+    if (a) a.classList.toggle('on', 双视图.当前 === 'tui');
+    if (d) d.classList.toggle('on', 双视图.当前 !== 'tui');
+  },
+  async 换(v) {
+    v = v === 'tui' ? 'tui' : 'desk';
+    if (v === 双视图.当前) return 双视图.当前;
+    双视图.当前 = v;
+    双视图.条();
+    ctx.kv.set('settings:ui.view', v).catch(() => { });
+    // 切到 TUI: agent 必须展开(它就是那一屏); 切回桌面: 收起, 不留半截面板
+    if (v === 'tui') { if (colony.has('agent.open')) await colony.call('agent.open', {}).catch(() => { }); }
+    else if (colony.has('agent.close')) await colony.call('agent.close', {}).catch(() => { });
+    return 双视图.当前;
+  },
+  async 载() {
+    const v = await ctx.kv.get('settings:ui.view').catch(() => null);
+    双视图.当前 = v === 'tui' ? 'tui' : 'desk';
+    双视图.条();
+    if (双视图.当前 === 'tui' && colony.has('agent.open')) colony.call('agent.open', {}).catch(() => { });
+  },
+};
+// agent 自己收起(点了标题栏的 ▾)时回到桌面视图: 不然 TUI 视图下没有面板, 右边是空的
+{
+  const 听开合 = e => {
+    if (!e.detail || e.detail.open) return;
+    if (双视图.当前 !== 'tui') return;
+    双视图.当前 = 'desk';
+    双视图.条();
+    ctx.kv.set('settings:ui.view', 'desk').catch(() => { });
+  };
+  document.addEventListener('colony:agent-toggle', 听开合);
+  ctx.cleanup(() => document.removeEventListener('colony:agent-toggle', 听开合));
+}
+
 窗口.载().then(桌面.画);
 设置.用();
 皮肤.用().catch(e => 对话框.提示('界面皮肤没上: ' + e.message));
 点选.用皮肤().catch(e => 对话框.提示('皮肤没上: ' + e.message));
 装配台.亮框();
+双视图.载().catch(e => 对话框.提示('视图没恢复: ' + e.message));
 return {};
 </script>
 <script type="colony/petri" data-id="petri:porter">
