@@ -15,6 +15,7 @@ const AG = {
   等人: false,   // 真需要他出手(问句/要拍板), 提醒块靠它响滴滴; 干完了但不需要他动手时为 false
   求你: false,   // 我自己声明「现在必须你出手」, 见 agent.needInput
   叫停: false,   // 上一轮是被叫停的: 那不算「等你」, 不用提醒
+  有可用模型: null,   // null=还没探过; 空对话时靠它决定引导说什么
 };
 const 切 = (s, n) => s.slice(0, /[\uD800-\uDBFF]/.test(s[n - 1] || '') ? n - 1 : n);   // 不截在 emoji 中间
 const 短 = (s, n) => {
@@ -96,11 +97,44 @@ border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.4)}.ag-sess-row{display:flex
 padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;color:var(--t)}
 .ag-sess-row:hover{background:var(--s)}.ag-sess-row.on{color:var(--a)}.ag-sess-row>span{flex:1}
 #agent-sess-cur,.ag-sess-row>span,.ag-call-meta,.ag-card .ag-name{overflow:hidden;text-overflow:ellipsis;
-white-space:nowrap}#agent-convo{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;
-gap:10px}#agent-convo>*{flex-shrink:0}.ag-more{align-self:center;background:none;border:1px dashed var(--l2);
+white-space:nowrap}#agent-convo{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 58px 14px 58px;display:flex;flex-direction:column;
+gap:10px}   /* 左右各留 58px: 头像(-44px)和尖角(-9px)挂到气泡外面, 不留就被裁了 */#agent-convo>*{flex-shrink:0}.ag-more{align-self:center;background:none;border:1px dashed var(--l2);
 color:var(--m);padding:4px 12px;border-radius:99px;font-size:11px}.ag-more:hover{color:var(--a);border-color:var(--a)}
-.ag-msg{max-width:82%;padding:9px 13px;border-radius:14px;
-line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.ag-msg.user{align-self:flex-end}
+/* ── 微信式对话: 头像 + 气泡 + 小尾巴 ──
+   头像用 ::before 画(不动渲染逻辑), 气泡的尖角用 border 三角画 ::after */
+/* 居中的时间分隔(微信里那条灰字) */
+.ag-time{align-self:center;font-size:11px;color:var(--d);background:rgba(255,255,255,.05);
+padding:2px 10px;border-radius:4px;margin:4px 0;user-select:none}
+/* 空对话时的引导: 像助手说的第一句, 但它是渲染出来的, 不进记录(不发给模型) */
+.ag-empty{align-self:flex-start;margin-left:46px;max-width:70%;padding:9px 13px;border-radius:3px 12px 12px 12px;
+background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.06);
+color:var(--m);font-size:13px;line-height:1.6}
+.ag-msg{max-width:70%;padding:9px 13px;border-radius:12px;position:relative;
+line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 头像: 圆角方块(微信是方的, 不是正圆) */
+.ag-msg::before{content:'';position:absolute;top:0;width:34px;height:34px;border-radius:50%;
+text-align:center;font-size:17px;line-height:34px;font-weight:600;
+box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.ag-msg::after{content:'';position:absolute;top:11px;width:0;height:0;
+border:5px solid transparent}   /* 气泡尖角, 指向头像 */
+/* 我说的: 绿色气泡靠右, 黑字 */
+.ag-msg.user{align-self:flex-end;margin-right:46px;border-radius:12px 3px 12px 12px;
+background:var(--a);color:#0d0d0d}
+.ag-msg.user::before{content:'Me';right:-44px;background:rgba(181,255,0,.1);
+color:var(--a);border:1px solid rgba(181,255,0,.45);font-size:11.5px;font-weight:700;
+letter-spacing:.3px;font-family:var(--f)}
+.ag-msg.user::after{right:-8px;top:12px;border-left:9px solid var(--a);border-top-color:transparent}
+/* 绿底气泡里的字一律深色: 用 * 兜住所有嵌套, 不然会漏 */
+.ag-msg.user,.ag-msg.user *{color:#0d0d0d!important}
+.ag-msg.user :is(code,pre){background:rgba(0,0,0,.14)!important}
+.ag-msg.user .ag-a{text-decoration:underline}
+/* agent 说的: 灰气泡靠左, 浅字 */
+.ag-msg.assistant{align-self:flex-start;margin-left:46px;border-radius:3px 12px 12px 12px;
+background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.06)}
+.ag-msg.assistant::before{content:'C';left:-44px;background:rgba(181,255,0,.1);
+color:var(--a);border:1px solid rgba(181,255,0,.45);font-size:12px;font-weight:700;
+font-family:var(--f)}
+.ag-msg.assistant::after{left:-9px;border-right:9px solid rgba(255,255,255,.075);border-top-color:transparent}
 .ag-msg.user :is(.ag-call,.ag-card){background:var(--b2);color:var(--t)}.ag-dl{margin-left:8px;color:var(--a);
 cursor:pointer}.ag-msg.user,#agent-bar .ag-logo,#agent-send{background:var(--a);color:#000}
 .ag-msg.assistant{align-self:flex-start;background:var(--s);border:var(--bd)}.ag-msg.live{border-style:dashed}
@@ -112,7 +146,7 @@ overflow:auto;margin:6px 0;font:11.5px/1.5 var(--f);white-space:pre}.ag-msg pre 
 .ag-cp{position:absolute;top:5px;right:6px;background:rgba(255,255,255,.1);color:var(--m);border:var(--bd);
 border-radius:5px;padding:1px 7px;font:10.5px/1.5 var(--sans,sans-serif);opacity:0;transition:opacity .15s}
 .ag-pre:hover .ag-cp,.ag-cp:focus{opacity:1}.ag-cp:hover{color:var(--a);border-color:var(--a)}
-.ag-a{color:var(--a);text-decoration:underline;text-underline-offset:2px}.ag-chain{align-self:flex-start;width:96%;
+.ag-a{color:var(--a);text-decoration:underline;text-underline-offset:2px}.ag-chain{align-self:flex-start;width:fit-content;min-width:260px;max-width:min(560px,60%);margin-left:46px;
 border:var(--bd);border-radius:10px;font-size:11.5px;background:rgba(255,255,255,.02);overflow:hidden}
 .ag-chain-head{display:flex;gap:8px;padding:6px 10px;cursor:pointer;user-select:none;color:var(--m)}
 .ag-chain-body{display:none;flex-direction:column;gap:4px;padding:0 6px 6px}
@@ -143,10 +177,13 @@ border-radius:4px}.ag-card .ag-x{color:var(--m);padding:0 2px}.ag-card .ag-x:hov
 .ag-parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#agent-status{padding:2px 16px;font-size:11px;
 color:var(--m);font-style:italic;flex-shrink:0}#agent-atts{display:flex;flex-wrap:wrap;gap:6px;
 padding:6px 16px 0;flex-shrink:0}#agent-status:empty,#agent-atts:empty{display:none}.ag-row{display:flex;align-items:flex-end;
-gap:8px;padding:10px 16px;border-top:var(--bd);flex-shrink:0}#agent-input{flex:1;background:var(--b);
-border:var(--bd);color:var(--t);padding:8px 12px;border-radius:8px;resize:none;min-height:36px;
-max-height:100px;font-family:inherit;font-size:13px;line-height:1.4}#agent-send{border:none;padding:8px 18px;
-border-radius:8px;font-weight:600;font-size:13px}#agent-send.stop{background:#ff6b6b;color:#fff}
+gap:8px;padding:10px 16px;border-top:var(--bd);flex-shrink:0}#agent-input{flex:1;background:rgba(255,255,255,.05);
+border:1px solid transparent;color:var(--t);padding:9px 14px;border-radius:19px;resize:none;min-height:38px;
+transition:border-color .15s,background .15s}#agent-input:focus{outline:none;border-color:rgba(255,255,255,.14);
+background:rgba(255,255,255,.07)}#agent-input::placeholder{color:var(--d)}
+max-height:100px;font-family:inherit;font-size:13px;line-height:1.4}#agent-send{border:none;padding:9px 20px;
+border-radius:19px;font-weight:600;font-size:13px;transition:filter .15s}
+#agent-send:hover{filter:brightness(1.08)}#agent-send.stop{background:#ff6b6b;color:#fff}
 .ag-row>button:not(#agent-send){background:var(--s);color:var(--t);border:var(--bd);padding:6px 10px;
 border-radius:8px;font-size:15px}#agent-dock.drag-over{outline:2px dashed var(--a);outline-offset:-2px}
 body.ag-dragging iframe{pointer-events:none}#agent-brain #agent-brain-t{max-width:22%}
@@ -220,6 +257,12 @@ const 骨架 = {
     骨架.open = 骨架.独 || !!骨架.pos.open;   // 上次展开着就还展开: 本块被热替换后不缩回一个球
     骨架.apply();
     骨架.调高();
+    // 探一次有没有能用的对话模型(空对话引导靠它决定说什么), 顺便重画
+    Promise.resolve().then(async () => {
+      try { const ms = await ctx.call('ai.models', { type: 'chat' });
+        AG.有可用模型 = Array.isArray(ms) && ms.length > 0; } catch (e) { AG.有可用模型 = false; }
+      try { 渲染.flush(); } catch (e) { }
+    });
   },
   apply() {
     const d = 骨架.dock, p = 骨架.pos, on = 骨架.open, r = p.side === 'right';
@@ -654,9 +697,11 @@ const 渲染 = {
       slot = box.lastChild;
       渲染.n = 渲染.起;
       渲染.Q = { k: 'q' + 渲染.起, calls: {}, gi: 0, t: (H[渲染.起] && H[渲染.起].at) || 0 };
+      渲染.时签 = 0;   // 整画一遍: 时间分隔重新算
       渲染.顶条(box);
     }
     for (; 渲染.n < H.length; 渲染.n++) 渲染.加(H[渲染.n], box, slot);
+    渲染.空态(box);   // 空对话: 说一句该怎么办(有消息时它自己把自己删掉)
     渲染.末 = 渲染.键(H[渲染.n - 1]);
     渲染.活(box, slot);
     if (整 && !渲染.stick) box.scrollTop = y;
@@ -665,6 +710,7 @@ const 渲染 = {
     渲染.后.forEach(f => f());
   },
   加(m, box, slot) {
+    渲染.时间隔(box, slot, m);
     const Q = 渲染.Q, 行 = 渲染.行, cs = m.toolCalls || [],
       错 = m.ok === false || /^出错/.test(m.role === 'note' && m.content);
     const 进 = (h, 旧) => { // 进这一组(旧: 换掉的那一行); 组记到哪一刻、有没有失败
@@ -702,6 +748,32 @@ const 渲染 = {
       cs.forEach(c => 进(渲染.call(Q.calls[c.id] = c, 0, m.at)));
     }
     Q.t = m.at || Q.t;
+  },
+  时间隔(box, slot, m) {   // 微信式的时间分隔: 隔了 5 分钟以上才插一行居中的时间
+    const 上 = 渲染.时签;
+    if (!m.at) return;
+    if (上 && m.at - 上 < 5 * 60000) return;
+    渲染.时签 = m.at;
+    const d = new Date(m.at), n = new Date();
+    const 同天 = d.toDateString() === n.toDateString();
+    const 时 = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const 文 = 同天 ? 时 : `${d.getMonth() + 1}月${d.getDate()}日 ${时}`;
+    const el = 渲染.元('<div class="ag-time"></div>');
+    el.textContent = 文;
+    box.insertBefore(el, slot);
+  },
+  空态(box) {   // 一条记录都没有时画一句引导; 有记录就自己删掉
+    const 旧 = box.querySelector(".ag-empty");
+    const 有消息 = AG.hist.length > 0 || box.children.length > 1;   // 只剩 slot 一个 = 空的
+    if (有消息) { if (旧) 旧.remove(); return; }
+    const 没配 = AG.有可用模型 === false;
+    const 话 = 没配 ? "你好。还没有接上任何模型 —— 先去 ⚙ 里配一个 API, 就能用了。"
+      : "您好，需要我帮您做什么吗？";
+    if (旧) { 旧.textContent = 话; return; }
+    const d = document.createElement("div");
+    d.className = "ag-empty";
+    d.textContent = 话;
+    box.appendChild(d);
   },
   组(Q, box, slot) { // 这一组的格子, 没有就在最后开一组
     const 格 = '<div class="ag-chain"><div class="ag-chain-head"></div><div class="ag-chain-body"></div>'
