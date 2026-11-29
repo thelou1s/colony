@@ -37,6 +37,23 @@ button.go{margin-top:26px;padding:13px 46px;font-size:15px;font-weight:600;color
 button.go:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(46,230,160,.4)}
 .stat{display:inline-flex;gap:26px;margin-top:18px;font-size:13px;color:#8ba9a1}
 .stat b{color:#7dffc4;font-variant-numeric:tabular-nums}
+/* 设置: 所有细胞的直径范围 */
+#hud .gear{pointer-events:auto;margin-left:12px;background:rgba(46,230,160,.13);border:1px solid rgba(46,230,160,.34);color:#9dffd0;border-radius:20px;padding:3px 12px;font-size:12px;cursor:pointer;font-family:inherit;transition:.15s}
+#hud .gear:hover{background:rgba(46,230,160,.26);border-color:#2ee6a0}
+.setp .chk{display:flex;align-items:center;gap:8px;flex:1;font-size:13px;color:#8ba9a1;cursor:pointer}
+.setp .chk input{width:16px;height:16px;accent-color:#2ee6a0;cursor:pointer}
+.setp{max-width:560px}
+.setp .row{display:flex;align-items:center;gap:12px;margin-top:16px;font-size:13px;color:#8ba9a1}
+.setp .row label{width:76px;text-align:right;flex-shrink:0}
+.setp .row input[type=range]{flex:1;accent-color:#2ee6a0;height:4px}
+.setp .row input[type=number]{width:76px;padding:6px 8px;border-radius:8px;background:rgba(8,20,26,.92);border:1px solid rgba(46,230,160,.3);color:#dff3ea;font-family:inherit;font-size:13px;text-align:center}
+.setp .row span{color:#4f6b64;font-size:12px;width:18px}
+.setp .hint{font-size:12px;color:#6f8b84;margin-top:18px;line-height:1.8;text-align:left;background:rgba(46,230,160,.06);border:1px solid rgba(46,230,160,.16);border-radius:10px;padding:10px 14px}
+.setp .row2{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:20px}
+button.go.sm{margin-top:0;padding:10px 30px;font-size:14px}
+.ghost{padding:10px 24px;border-radius:12px;background:transparent;border:1px solid rgba(46,230,160,.3);color:#9dffd0;font-size:13px;cursor:pointer;font-family:inherit}
+.ghost:hover{border-color:#2ee6a0;color:#7dffc4}
+.mut.bad{background:rgba(255,80,80,.14);border-color:rgba(255,90,90,.4);color:#ffb0b0}
 </style>
 </head>
 <body>
@@ -53,7 +70,7 @@ button.go:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(46,230,160
       <div class='bar'><div class='fill' id='fill'></div></div>
     </div>
   </div>
-  <div class='bottom'>鼠标或 WASD 移动 · 空格冲刺 · 吃小的 躲大的</div>
+  <div class='bottom'>鼠标或 WASD 移动 · 空格或左键冲刺（1 秒，冷却 1 秒）· 吃小的 躲大的<span id='btVirus'></span> <button id='btnSet' class='gear' title='设置：直径、尖刺、病毒'>⚙ 设置</button></div>
 </div>
 
 <div class='ov on' id='menu'>
@@ -87,6 +104,24 @@ button.go:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(46,230,160
   </div>
 </div>
 
+<div class='ov' id='set'>
+  <div class='panel setp'>
+    <h1>设置</h1>
+    <p>直径是屏幕上画出来的大小。所有细胞——包括你那颗——都铺在最小和最大之间，<br>谁比谁大还是看质量，只是整体不再超出这个头尾。</p>
+    <div class='row'><label>最小直径</label><input type='range' id='sMinR' min='6' max='600' step='2'><input type='number' id='sMinN' min='6' max='600' step='1'><span>px</span></div>
+    <div class='row'><label>最大直径</label><input type='range' id='sMaxR' min='10' max='900' step='2'><input type='number' id='sMaxN' min='10' max='900' step='1'><span>px</span></div>
+    <div class='row'><label>尖刺高度</label><input type='range' id='sSpkR' min='0.04' max='1.2' step='0.01'><input type='number' id='sSpkN' min='0.04' max='1.2' step='0.01'><span>×r</span></div>
+    <div class='row'><label>尖刺粗细</label><input type='range' id='sSpkW' min='0.02' max='0.8' step='0.01'><input type='number' id='sSpkWn' min='0.02' max='0.8' step='0.01'><span>×距</span></div>
+    <div class='row'><label>DNA 系数</label><input type='range' id='sDnaR' min='0.02' max='0.6' step='0.01'><input type='number' id='sDnaN' min='0.02' max='0.6' step='0.01'><span>×体积</span></div>
+    <div class='hint' id='sHint'></div>
+    <div class='row'><label>场上密度</label><input type='range' id='sDenR' min='0.1' max='1.5' step='0.05'><input type='number' id='sDenN' min='0.1' max='1.5' step='0.05'><span>×</span></div>
+    <div class='row'><label>冲刺消耗</label><input type='range' id='sSprR' min='0' max='0.5' step='0.01'><input type='number' id='sSprN' min='0' max='0.5' step='0.01'><span>×进度</span></div>
+    <div class='row'><label>病毒</label><label class='chk'><input type='checkbox' id='sVirus'> 场上放带尖刺的灰病毒（碰到两边都损 DNA）</label></div>
+    <div class='row'><label>音效</label><label class='chk'><input type='checkbox' id='sSnd' checked> 吃掉 / 被吃掉时出声</label></div>
+    <div class='row2'><button class='go sm' id='sClose'>好了</button><button class='ghost' id='sDef'>恢复默认</button></div>
+  </div>
+</div>
+
 <script>
 (function(){
 'use strict';
@@ -100,26 +135,54 @@ addEventListener('resize',resize); resize();
 // ── 尺子
 var WORLD=1800;          // 培养皿半径
 var MASS_CAP=70;         // 质量上限: 不设上限会一直长, 最后细胞铺满整个屏幕
-var DRAW_R_CAP=150;      // 画出来的半径上限(逻辑半径照算)
 function rand(a,b){ return a+Math.random()*(b-a); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
-function R(m){ return 11*Math.sqrt(Math.max(0.01,m)); }
+
+// ── 设置: 所有细胞(玩家也算)共用同一个直径范围
+var SET={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false }, SET_DEF={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false };
+var MASS_MIN_DRAW=0.2;   // 质量低于它的都画成最小直径
+// 质量 → 半径: 在 [最小直径/2, 最大直径/2] 之间按质量等比铺开, 谁比谁大还是分得清
+function R(m){
+  m=Math.max(0.01,m);
+  var lo=Math.sqrt(MASS_MIN_DRAW), hi=Math.sqrt(MASS_CAP);
+  var t=clamp((Math.sqrt(m)-lo)/(hi-lo),0,1);
+  return (SET.minD+(SET.maxD-SET.minD)*t)/2;
+}
+
+// ── 体积: 这一版里 DNA 和体积是同一个东西。最小的细胞 = 1 个体积单位
+function 最小半径(){ return Math.max(1, SET.minD/2); }
+function 体积(r){ return Math.pow(Math.max(0.0001,r)/最小半径(),3); }
+function 由体积(v){ return 最小半径()*Math.pow(Math.max(0,v),1/3); }
+function 质量(半径){          // R() 的反函数: 知道多大, 反推质量
+  var lo=Math.sqrt(MASS_MIN_DRAW), hi=Math.sqrt(MASS_CAP), r0=SET.minD/2, r1=SET.maxD/2;
+  var s=lo+clamp((半径-r0)/Math.max(0.001,r1-r0),0,1)*(hi-lo);
+  return s*s;
+}
+function 体积DNA(r){ return SET.dnaK*体积(r); }   // 一个东西值多少 DNA: 正比于体积
+// 这一轮进化要攒多少: 约两倍自身体积, 每进化一次再多要一成二
+// (体积是三次方的, 所以原来乘 6 的要法很快就遥不可及)
+function 需求(){ return Math.max(0.4, 体积DNA(R(P.mass))*2*Math.pow(1.12,P.evo)); }
 // 越大型增长越难: 不然吃得越多→越大→吃得更多, 正反馈直接飞
 function 吃着系数(){ return 1/(1+Math.max(0,P.mass)/22); }
 
-var P={x:0,y:0,mass:1,dna:0,need:8,evo:0,lives:0,speedMul:1,eatBonus:1,gainMul:1,dnaMul:1,photo:0,sprintMax:0,sprintCd:0,sprintT:0,invuln:0,muts:{}};
+var P={x:0,y:0,mass:1,dna:0,need:8,evo:0,lives:0,speedMul:1,gainMul:1,dnaMul:1,photo:0,sprintBoost:1,sprintSave:1,sprintCd:0,sprintT:0,invuln:0,muts:{}};
 var state='menu', t0=0, cam={x:0,y:0}, zoom=1, food=[], cre=[], parts=[];
 var mx=0, my=0, keys={}, shake=0, eatenCount=0, bestEvo=0, foodTarget=2400;
+var rings=[], texts=[], sucks=[];   // 冲击波 / 跳出来的字 / 被吸进去缩小的细胞
+var 尾迹=[];        // 冲刺的残影: 大的细胞冲出去也看得出"啪"一下
+var viruses=[];   // 带尖刺的灰病毒: 碰一下两边都掉 DNA
+var VIRUS_MAX=8;  // 场上最多这么些
+var DNA_LOSS=1.2; // 已不用: 现在掉多少 DNA 看体积差
+var 撞过的={};    // 免得同一下碰出好几遍
 var STAGES=['单细胞','有鞭毛','群体微生','多细胞','组织','器官','生物体'];
 
 var MUTS=[
  {id:'cilia', name:'加速鞭毛', icon:'〰', desc:'游得更快，追得上也逃得掉。', max:4, apply:function(){ P.speedMul*=1.18; }},
- {id:'wall', name:'加厚细胞壁', icon:'◍', desc:'能啃下比自己略大的细胞。', max:3, apply:function(){ P.eatBonus*=1.06; }},
  {id:'nucleus', name:'高效细胞核', icon:'◉', desc:'DNA 获取快 30%，进化更频繁。', max:3, apply:function(){ P.dnaMul*=1.3; }},
  {id:'lyso', name:'溶酶体', icon:'⬤', desc:'吃进的东西多榨出 25% 质量。', max:3, apply:function(){ P.gainMul*=1.25; }},
  {id:'photo', name:'光合作用', icon:'✳', desc:'不动也在缓慢长大，缺口粮时保命。', max:2, apply:function(){ P.photo+=1; }},
  {id:'split', name:'应急分裂', icon:'⁂', desc:'被吃掉时免死一次，缩成小一号逃走。', max:2, apply:function(){ P.lives+=1; }},
- {id:'sprint', name:'伪足冲刺', icon:'➤', desc:'按空格突然飙出去，冷却 6 秒。', max:2, apply:function(){ P.sprintMax+=1; }}
+ {id:'sprint', name:'伪足冲刺', icon:'➤', desc:'冲刺更快、更省 DNA。', max:3, apply:function(){ P.sprintBoost*=1.14; P.sprintSave*=0.86; }}
 ];
 
 var $=function(s){ return document.querySelector(s); };
@@ -132,10 +195,43 @@ function load(key,def){ try{ return colony.store.get({key:key}).then(function(v)
 cv.addEventListener('mousemove',function(e){ var r=cv.getBoundingClientRect(); mx=e.clientX-r.left; my=e.clientY-r.top; });
 cv.addEventListener('touchstart',function(e){ if(e.touches[0]){ var r=cv.getBoundingClientRect(); mx=e.touches[0].clientX-r.left; my=e.touches[0].clientY-r.top; } },{passive:true});
 cv.addEventListener('touchmove',function(e){ if(e.touches[0]){ var r=cv.getBoundingClientRect(); mx=e.touches[0].clientX-r.left; my=e.touches[0].clientY-r.top; e.preventDefault(); } },{passive:false});
-addEventListener('keydown',function(e){ var k=e.key.toLowerCase(); keys[k]=1; if(e.key===' '){ e.preventDefault(); sprint(); } });
+// 左键点一下也冲刺(跟空格一样); 只认画布上的点击, HUD 上的按钮不算
+// 鼠标左键: 按下就开始冲刺, 松开立刻停(跟空格一样, 但能提前收)
+cv.addEventListener('mousedown',function(e){ if(e.button===0){ e.preventDefault(); sprintStart('鼠标'); } });
+addEventListener('keyup',function(e){ if(e.key===' '){ delete keys[' ']; sprintStop(); } });
+addEventListener('blur',function(){ keys={}; sprintStop(); });   // 切走时别一直冲
+addEventListener('mouseup',function(e){ if(e.button===0) sprintStop(); });
+cv.addEventListener('mouseleave',function(){ sprintStop(); });
+addEventListener('keydown',function(e){ var k=e.key.toLowerCase(); if(e.key===' '){ e.preventDefault(); if(!e.repeat) sprintStart('键盘'); keys[k]=1; return; } keys[k]=1; });
 addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=0; });
 
-function sprint(){ if(state!=='play'||P.sprintMax<=0||P.sprintCd>0) return; P.sprintCd=6; P.sprintT=0.45; }
+// 冲刺要耗 DNA: 拿自身体积的多少倍换一次(设置里调); 攒的不够就冲不出去
+// 冲刺一次要付多少 DNA: 按当前进度条的固定百分比算
+// (以前挂在体积上, 但需求是按开局/进化时算的, 细胞一长, 一次冲刺就从前期的 18% 飘到后期的 50% —— 太不合理)
+var 冲刺时长=1.0, 冲刺冷却=1.0, 冲刺按着=false;   // 按着 = 还在冲, 松手就停
+function 冲刺价(){ return SET.sprintCost<=0 ? 0 : Math.max(0.02, P.need*SET.sprintCost*P.sprintSave); }
+// 冲刺: 按下就开始, 松手立刻停(最长 1 秒)。空格和左键走同一套
+function sprintStart(源){
+  if(state!=='play'||P.sprintCd>0) return false;
+  if(P.sprintT>0) return true;                       // 已经在冲了, 不重复扣钱
+  if(P.dna<=0.001){ if(源!=='鼠标') 浮字(P.x,P.y-20,'DNA 空了，吃点什么再冲',0); return false; }
+  var 价=冲刺价(), 付=Math.min(价, P.dna);           // 不够一整份就把剩下的全花掉
+  if(付>0){
+    P.dna=Math.max(0, P.dna-付);
+    浮字(P.x,P.y-10,'-'+付.toFixed(2)+' DNA',0);
+  }
+  浪花(P.x,P.y,R(P.mass)*1.5,152,3,0.4);
+  冲刺耗声();
+  P.sprintT=冲刺时长; 冲刺按着=true;
+  return true;
+}
+// 松手/松键: 1 秒没到也立即收尾, 冷却从停下的那一刻开始算
+function sprintStop(){
+  if(!冲刺按着) return;
+  冲刺按着=false;
+  if(P.sprintT>0){ P.sprintT=0; P.sprintCd=冲刺冷却; }
+}
+function sprint(){ sprintStart('键盘'); }   // 旧名字留着, 别的 chỗ 不炸
 
 // ── 世界
 function screenToWorld(sx,sy){ return {x:(sx-W/2)/zoom+cam.x, y:(sy-H/2)/zoom+cam.y}; }
@@ -154,19 +250,96 @@ function newCreature(){
   return {x:clamp(P.x+Math.cos(a)*d,-WORLD,WORLD), y:clamp(P.y+Math.sin(a)*d,-WORLD,WORLD),
     m:m, hue:hue, wa:Math.random()*9, wh:rand(0.4,1.7)};
 }
+// 病毒: 不受吃大喫小规则管, 谁碰谁掉 DNA。质量随机, 尺寸同样走 SET 那把尺子
+// 病毒: 自己也有 DNA, 碰一次两边一起掉; 掉光就消散
+function newVirus(){
+  var a=Math.random()*Math.PI*2, d=rand(320,980);   // 就在你附近溜达, 不会一出场就撞上
+  var m0=clamp(P.mass*rand(1.1,2.6),0.8,40);
+  return {x:clamp(P.x+Math.cos(a)*d,-WORLD,WORLD), y:clamp(P.y+Math.sin(a)*d,-WORLD,WORLD),
+    m:m0, v:体积(R(m0)), wa:Math.random()*9, wh:rand(0.25,0.7), sp:rand(24,58), ph:Math.random()*9};
+}
 function burst(x,y,hue,n){
   for(var i=0;i<n;i++){ var a=Math.random()*7, s=rand(50,210);
     parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:rand(0.3,0.85),t:0,hue:hue,r:rand(1.4,3.8)}); }
 }
 
-function reset(){
-  P.x=0; P.y=0; P.mass=1; P.dna=0; P.need=8; P.evo=0; P.lives=0;
-  P.speedMul=1; P.eatBonus=1; P.gainMul=1; P.dnaMul=1; P.photo=0; P.sprintMax=0; P.sprintCd=0; P.sprintT=0; P.invuln=3.5; P.muts={};
-  food=[]; cre=[]; parts=[]; cam.x=0; cam.y=0; zoom=1; shake=0; eatenCount=0; t0=performance.now();
-  foodTarget=2400;
-  for(var i=0;i<foodTarget;i++) food.push(newFood());
-  for(var j=0;j<40;j++) cre.push(newCreature());
+// ── 音效: 全在本地合成, 不加载任何文件(隔离窗里没有网也不影响)
+var AC=null, 噪底=null, 静音=false;
+function 音响(){ if(AC) return AC; var C=window.AudioContext||window.webkitAudioContext;
+  if(!C) return null; try{ AC=new C(); }catch(e){ return null; } return AC; }
+function 醒茶(){ var a=音响(); if(a && a.state==='suspended') a.resume().catch(function(){}); return a; }
+function 噪源(){ var a=音响(); if(!a) return null;
+  if(!噪底){ var n=Math.floor(a.sampleRate*0.4), b=a.createBuffer(1,n,a.sampleRate), d=b.getChannelData(0);
+    for(var i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n); 噪底=b; }
+  return 噪底; }
+function 放噪(t0,dur,freq,Q,vol){ var a=音响(); if(!a||静音) return; var b=噪源(); if(!b) return;
+  var s=a.createBufferSource(); s.buffer=b;
+  var bp=a.createBiquadFilter(); bp.type='bandpass'; bp.frequency.setValueAtTime(freq,t0); bp.Q.value=Q||2;
+  var g=a.createGain(); g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(vol,t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  s.connect(bp); bp.connect(g); g.connect(a.destination); s.start(t0); s.stop(t0+dur+0.03); }
+function 放音(f1,f2,dur,type,vol,t0){ var a=音响(); if(!a||静音) return;
+  var o=a.createOscillator(), g=a.createGain(); o.type=type||'sine';
+  o.frequency.setValueAtTime(Math.max(20,f1),t0);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t0+dur);
+  g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(vol,t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0+dur+0.03); }
+// 吃掉别人: 沉的水泡声, 吃得越大越闷越粗
+function 吞声(k){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime; k=clamp(k,0,1);
+  放音(230-80*k, 66-22*k, 0.15+0.05*k, 'sine', 0.15+0.07*k, t);
+  放音(140-40*k, 58, 0.1, 'triangle', 0.06, t);
+  放噪(t, 0.13, 480+1400*k, 1.7, 0.09+0.08*k); }
+// 自己被吞: 一降到底, 再叠一层碎裂
+function 被吞声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(330, 42, 0.5, 'sawtooth', 0.17, t);
+  放音(165, 30, 0.66, 'sine', 0.2, t+0.02);
+  放噪(t, 0.55, 300, 1.0, 0.15); }
+// 被病毒扎到: 高频短削, 像针尖划一下
+function 刺痛声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(1400, 480, 0.09, 'square', 0.075, t);
+  放音(2400, 900, 0.06, 'triangle', 0.05, t);
+  放噪(t, 0.16, 3400, 3.5, 0.12); }
+
+// 冲刺: 短促的气流声
+function 冲刺耗声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放噪(t, 0.22, 900, 1.2, 0.1);
+  放音(420, 180, 0.16, 'triangle', 0.05, t); }
+// 密度: 场上该有多少养分、多少野细胞。改设置时按新数补/减
+var 细胞基准=40, 养分基准=2400;
+function 目标细胞(){ return Math.max(4, Math.round(细胞基准*SET.density)); }
+function 目标养分(){ return Math.round(Math.min(5000, 养分基准+P.mass*40)*SET.density); }
+function 按密度补(){
+  var nc=目标细胞();
+  while(cre.length>nc) cre.pop();
+  while(cre.length<nc) cre.push(newCreature());
+  var nf=目标养分();
+  while(food.length>nf) food.pop();
+  while(food.length<nf) food.push(newFood());
 }
+function reset(){
+  P.x=0; P.y=0; P.mass=1; P.dna=0; P.evo=0; P.need=需求(); P.lives=0;
+  P.speedMul=1; P.gainMul=1; P.dnaMul=1; P.photo=0; P.sprintBoost=1; P.sprintSave=1; P.sprintCd=0; P.sprintT=0; P.invuln=3.5; P.muts={};
+  food=[]; cre=[]; viruses=[]; parts=[]; rings=[]; texts=[]; sucks=[]; 尾迹=[]; 撞过的={}; cam.x=0; cam.y=0; zoom=1; shake=0; eatenCount=0; t0=performance.now();
+  foodTarget=目标养分();
+  for(var i=0;i<foodTarget;i++) food.push(newFood());
+  for(var j=0;j<目标细胞();j++) cre.push(newCreature());
+  补病毒();
+}
+// 按开关决定场上要不要病毒: 开着就不够 VIRUS_MAX 只, 关着就清空
+function 补病毒(){
+  if(!SET.virus){ viruses=[]; return; }
+  while(viruses.length>VIRUS_MAX) viruses.pop();
+  while(viruses.length<VIRUS_MAX) viruses.push(newVirus());
+}
+
+// ── 被吃的动效: 细胞先被吸过去缩没, 接触点蹦一圈波, 再跳个数字
+function 吞噬(x,y,r,hue,tx,ty){
+  sucks.push({x:x,y:y,r:r,hue:hue,tx:tx,ty:ty,t:0,dur:0.17});  var 交=Math.min(1,r/(Math.hypot(tx-x,ty-y)||1));
+  rings.push({x:x+(tx-x)*交*0.6, y:y+(ty-y)*交*0.6, r:Math.max(6,r), t:0, dur:0.52, hue:hue, w:Math.max(2,r*0.24)});
+}
+function 浪花(x,y,r,hue,w,dur){ rings.push({x:x,y:y,r:r,t:0,dur:dur||0.5,hue:hue,w:w||3}); }
+function 浮字(x,y,txt,hue){ texts.push({x:x,y:y,txt:txt,t:0,dur:0.95,hue:hue||152}); }
 
 // ── 进化
 function openEvo(){
@@ -187,15 +360,41 @@ function openEvo(){
 function applyMut(m){
   m.apply();
   P.muts[m.id]=(P.muts[m.id]||0)+1;
-  P.dna=Math.max(0,P.dna-P.need); P.need=Math.round(P.need*1.55); P.evo++;
+  P.dna=Math.max(0,P.dna-P.need); P.evo++; P.need=需求();
   if(P.evo>bestEvo){ bestEvo=P.evo; store('bestEvo',bestEvo); }
   $('#evo').classList.remove('on');
   state='play';
   burst(P.x,P.y,150,26);
 }
 
-function die(){
-  if(P.lives>0){ P.lives--; P.mass=Math.max(1,P.mass*0.45); P.invuln=2.4; shake=14; burst(P.x,P.y,350,24); return; }
+// 被病毒扎到: 两边都损 DNA(病毒也有自己的 DNA, 掉光就消散)
+// 碰到病毒: 两边都损 DNA——你掉一截, 病毒也掉; 它的大小跟着自己的 DNA 缩, 掉光就消散
+// 碰到病毒: 碰完之后病毒剩下的体积 = |病毒体积 − 细胞体积|, 差为零就消散
+function 病毒撞(v){
+  var Vv=v.v, Vc=体积(R(P.mass)), 新=Math.abs(Vv-Vc);
+  var 掉=Math.min(P.dna, SET.dnaK*新);           // 差多少体积, 就伤多少 DNA(两边一样)
+  P.dna=Math.max(0, P.dna-掉);
+  v.x+=rand(-40,40); v.y+=rand(-40,40);
+  浪花(v.x,v.y,由体积(Vv)*1.6,0,4,0.55);
+  burst(v.x,v.y,0,16);
+  浮字(v.x,v.y,掉>0?('-'+掉.toFixed(2)+' DNA'):'撞上了',0);
+  shake=Math.min(13,shake+6);
+  刺痛声();
+  if(新<0.25){ var k=viruses.indexOf(v); if(k>=0){ 浪花(v.x,v.y,由体积(Vv)*3,0,3,0.6); burst(v.x,v.y,0,26); viruses[k]=newVirus(); } }
+  else { v.v=新; v.m=质量(由体积(新)); }
+}
+
+// 顶住的声音: 闷闷的一下
+function 顶住声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(150, 68, 0.12, 'sine', 0.09, t);
+  放噪(t, 0.09, 700, 1.6, 0.05); }
+function die(from){
+  // 被吞的动效: 自己的细胞被吸进那张嘴里, 一圈大浪 + 一片碎片
+  if(from){ 吞噬(P.x,P.y,R(P.mass),152,from.x,from.y); 浪花(P.x,P.y,R(P.mass)*1.4,350,5,0.7); }
+  else 浪花(P.x,P.y,R(P.mass)*1.4,350,5,0.7);
+  burst(P.x,P.y,350,26);
+  if(P.lives>0){ P.lives--; P.mass=Math.max(1,P.mass*0.45); P.invuln=2.4; shake=14; 被吞声(); return; }
+  被吞声();  shake=22;
   state='over';
   var secs=Math.round((performance.now()-t0)/1000);
   $('#sTime').textContent=secs+'s'; $('#sMass').textContent=P.mass.toFixed(1);
@@ -210,33 +409,76 @@ function update(dt){
   // 光合
   if(P.photo>0){ P.mass=Math.min(MASS_CAP, P.mass+P.photo*0.05*dt); P.dna+=P.photo*0.02*dt*P.dnaMul; }
   if(P.sprintCd>0) P.sprintCd-=dt;
-  if(P.sprintT>0) P.sprintT-=dt;
+  if(P.sprintT>0){ P.sprintT-=dt; if(P.sprintT<=0){ P.sprintT=0; P.sprintCd=冲刺冷却; 冲刺按着=false; } }   // 冲完才开始算冷却
   if(P.invuln>0) P.invuln-=dt;
 
   // 食物密度跟着体型补: 大的嘴大, 固定总量会越吃越饿
-  foodTarget=Math.min(5000, 2400+P.mass*40);
+  foodTarget=目标养分();
   while(food.length<foodTarget) food.push(newFood());
 
   // 移动
-  var speed=260*Math.pow(P.mass,-0.14)*P.speedMul*(P.sprintT>0?1.9:1);
+  var speed=260*Math.pow(P.mass,-0.14)*P.speedMul;
+  // 冲刺: 按屏幕上的速度统一, 不分大小都一样快
+  // (以前只乘倍速, 大细胞本来就慢、镜头又拉远, 冲起来看着跟没冲一样)
+  if(P.sprintT>0){
+    var 屏速=clamp(speed*zoom*1.9, 400, 560)*P.sprintBoost;
+    speed=屏速/Math.max(0.3,zoom);
+  }
   var tx=0,ty=0;
   if(keys['w']||keys['arrowup']) ty-=1; if(keys['s']||keys['arrowdown']) ty+=1;
   if(keys['a']||keys['arrowleft']) tx-=1; if(keys['d']||keys['arrowright']) tx+=1;
   if(tx||ty){ var l=Math.hypot(tx,ty); tx/=l; ty/=l; }
-  else { var w=screenToWorld(mx,my), dx=w.x-P.x, dy=w.y-P.y, d=Math.hypot(dx,dy)||1; var k=Math.min(1,d/90); tx=dx/d*k; ty=dy/d*k; }
+  else { var w=screenToWorld(mx,my), dx=w.x-P.x, dy=w.y-P.y, d=Math.hypot(dx,dy)||1;
+    // 死区跟着自己的大小走: 以前固定 90 世界单位, 细胞一大, 光标还落在自己身子里就已经"到点了", 怎么按都几乎不动
+    var k=Math.min(1,d/Math.max(60, pr*0.9)); tx=dx/d*k; ty=dy/d*k; }
   P.x=clamp(P.x+tx*speed*dt,-WORLD,WORLD); P.y=clamp(P.y+ty*speed*dt,-WORLD,WORLD);
+  if(P.sprintT>0){   // 正在冲: 身后留影子
+    尾迹.push({x:P.x,y:P.y,r:pr,h:0});
+    if(尾迹.length>44) 尾迹.shift();
+  }
 
   // 其他细胞
+  // 野细胞巡逻 / 追杀 / 逃跑: 先把动作算好存着, 等碰撚判定完再真正动
+  // (不先动是为了让“膜边一碰就吃到”真的能生效: 它一帧就跑 3px, 先动就把刚碰上的那一下抵消掉了)
+  var 待动=[];
   for(var i=0;i<cre.length;i++){
     var c=cre[i], cr=R(c.m), dx2=P.x-c.x, dy2=P.y-c.y, dd=Math.hypot(dx2,dy2)||1;
     var ax=0, ay=0;
-    var hunts=cr>pr*1.6, flees=pr*P.eatBonus>cr*1.2;
+    var hunts=cr>pr*1.6, flees=pr>cr*1.2;
     if(dd<430 && hunts){ ax=dx2/dd; ay=dy2/dd; }
     else if(dd<820 && flees){ ax=-dx2/dd; ay=-dy2/dd; }
     else { c.wa+=dt*c.wh; ax=Math.cos(c.wa)*0.55; ay=Math.sin(c.wa)*0.55; }
     var sp=175*Math.pow(Math.max(0.15,c.m),-0.2);
-    c.x=clamp(c.x+ax*sp*dt,-WORLD,WORLD); c.y=clamp(c.y+ay*sp*dt,-WORLD,WORLD);
-    if(Math.hypot(c.x-P.x,c.y-P.y)>1500 || c.m<0.06 || c.m>P.mass*4.5) cre[i]=newCreature();
+    待动.push([c, ax*sp*dt, ay*sp*dt]);
+  }
+
+  // 野细胞之间的碰撚改到移动之后统一算(否则它们一秒后又互相嵌进去)
+
+  // 病毒: 慢慢飘, 不追不躲; 碰到玩家两边都掉 DNA (同一下不重复扣)
+  var 现在秒=performance.now()/1000;
+  for(var vv=0;vv<viruses.length;vv++){
+    var vr=viruses[vv];
+    vr.wa+=dt*vr.wh;
+    vr.x=clamp(vr.x+Math.cos(vr.wa)*vr.sp*dt, -WORLD,WORLD);
+    vr.y=clamp(vr.y+Math.sin(vr.wa)*vr.sp*dt, -WORLD,WORLD);
+    if(Math.hypot(vr.x-P.x,vr.y-P.y)>1700) viruses[vv]=newVirus();
+    var 距=Math.hypot(vr.x-P.x,vr.y-P.y), 碰=距 < 病毒碰半径(R(vr.m))+pr;
+    if(碰 && !撞过的[vv] && P.invuln<=0){ 撞过的[vv]=1; 病毒撞(vr); }
+    else if(!碰) delete 撞过的[vv];
+    // 病毒扎到野细胞: 一样两边都损 DNA——野细胞缩一圈, 病毒也掉
+    for(var wi=0;wi<cre.length;wi++){
+      var wc=cre[wi], wR=R(wc.m), 距w=Math.hypot(vr.x-wc.x, vr.y-wc.y);
+      if(距w > 病毒碰半径(R(vr.m))+wR || (wc.扎T||0) > 现在秒) continue;
+      wc.扎T=现在秒+1.3;
+      var wV=体积(wR), 差=Math.abs(vr.v-wV);        // 同一条规则: 病毒剩下的体积就是差
+      wc.m=Math.max(0.12, 质量(由体积(Math.max(0.05, wV-差))));   // 细胞这边是掉掉这么多
+      if(差<0.25){ viruses[vv]=newVirus(); }
+      else { vr.v=差; vr.m=质量(由体积(差)); }
+      vr.x+=rand(-26,26); vr.y+=rand(-26,26);
+      浪花(wc.x,wc.y,R(wc.m)*1.7,0,3,0.45);
+      burst(wc.x,wc.y,0,8);
+      break;
+    }
   }
 
   // 吃养分
@@ -244,20 +486,41 @@ function update(dt){
   for(var f=0;f<food.length;f++){
     var fo=food[f];
     if(Math.hypot(fo.x-P.x,fo.y-P.y)<pr+8){
-      P.mass=Math.min(MASS_CAP, P.mass+0.09*P.gainMul*系); P.dna+=0.26*P.dnaMul; eatenCount++;
+      var dv=体积(R(P.mass+0.09*P.gainMul*系))-体积(R(P.mass));   // 吃下去的养分也按体积算 DNA
+      P.mass=Math.min(MASS_CAP, P.mass+0.09*P.gainMul*系); P.dna+=Math.max(0,dv)*SET.dnaK*P.dnaMul; eatenCount++;
       burst(fo.x,fo.y,145,2); food[f]=newFood();
     }
   }
 
-  // 吃细胞 / 被吃
+  // 吃细胞 / 被吃: 膜边一碰就算撞上(不要圆心叠进去), 谁大谁吃; 差不多大就顶住谁也吃不了谁
   for(var q=0;q<cre.length;q++){
     var o=cre[q], orr=R(o.m), dist=Math.hypot(o.x-P.x,o.y-P.y);
-    if(pr*P.eatBonus>orr*1.12 && dist<pr-orr*0.35){
-      P.mass=Math.min(MASS_CAP, P.mass+o.m*0.6*P.gainMul*系);
-      P.dna+=(0.7+o.m*0.25)*P.dnaMul; eatenCount++;
-      burst(o.x,o.y,o.hue,10); cre[q]=newCreature();
-    } else if(orr>pr*1.12 && dist<orr-pr*0.35 && P.invuln<=0){
-      die(); if(state!=='play') return;
+    if(dist >= pr+orr){ o.顶T=0; continue; }        // 连边都没碰到
+    if(pr>orr*1.06){
+      var 得=o.m*0.6*P.gainMul*系, 吃前={x:o.x,y:o.y};
+      var 得DNA=体积DNA(orr)*P.dnaMul;
+      P.mass=Math.min(MASS_CAP, P.mass+得);
+      P.dna+=得DNA; eatenCount++;
+      吞噬(o.x,o.y,orr,o.hue,P.x,P.y);
+      burst(o.x+(P.x-o.x)*0.45, o.y+(P.y-o.y)*0.45, o.hue, 14);
+      burst(P.x,P.y,152,5);
+      浪花(吃前.x,吃前.y,orr,o.hue,Math.max(2,orr*0.2),0.42);
+      浮字(吃前.x,吃前.y,'+'+得DNA.toFixed(2)+' DNA',152);
+      shake=Math.min(11,shake+2+orr*0.04);
+      吞声(clamp(o.m/Math.max(1,P.mass),0,1));
+      cre[q]=newCreature();
+    } else if(orr>pr*1.06){
+      if(P.invuln<=0){ die(o); if(state!=='play') return; }
+    } else {
+      // 个头相差无几: 两遘顶开, 谁也吃不了谁(重叠一帧就分干净, 不会看着嵌入一半)
+      var 叠=pr+orr-dist, ux=(o.x-P.x)/(dist||1), uy=(o.y-P.y)/(dist||1);
+      o.x+=ux*叠*0.55; o.y+=uy*叠*0.55;
+      P.x-=ux*叠*0.45; P.y-=uy*叠*0.45;
+      if(!o.顶T || 现在秒- o.顶T>0.5){
+        o.顶T=现在秒;
+        浪花((P.x+o.x)/2,(P.y+o.y)/2,(pr+orr)*0.42,55,2,0.3);
+        顶住声();
+      }
     }
   }
 
@@ -265,6 +528,46 @@ function update(dt){
   for(var pi=parts.length-1;pi>=0;pi--){
     var pp=parts[pi]; pp.t+=dt; pp.x+=pp.vx*dt; pp.y+=pp.vy*dt; pp.vx*=0.94; pp.vy*=0.94;
     if(pp.t>pp.l) parts.splice(pi,1);
+  }
+  for(var su=sucks.length-1;su>=0;su--){ sucks[su].t+=dt; if(sucks[su].t>=sucks[su].dur) sucks.splice(su,1); }
+  for(var rgi=rings.length-1;rgi>=0;rgi--){ rings[rgi].t+=dt; if(rings[rgi].t>=rings[rgi].dur) rings.splice(rgi,1); }
+  for(var txi=texts.length-1;txi>=0;txi--){ texts[txi].t+=dt; if(texts[txi].t>=texts[txi].dur) texts.splice(txi,1); }
+  for(var tqi=尾迹.length-1;tqi>=0;tqi--){ 尾迹[tqi].h+=dt; if(尾迹[tqi].h>0.5) 尾迹.splice(tqi,1); }
+
+  // 野细胞这时候才真的动(刚才已经拿旧位置做过碰撚判定)
+  for(var md=0;md<待动.length;md++){
+    var 项=待动[md], mc=项[0];
+    if(cre.indexOf(mc)<0) continue;        // 这一帧已经被吃掉、换成新的了
+    mc.x=clamp(mc.x+项[1],-WORLD,WORLD); mc.y=clamp(mc.y+项[2],-WORLD,WORLD);
+  }
+  for(var i2=0;i2<cre.length;i2++){
+    var cn=cre[i2];
+    if(Math.hypot(cn.x-P.x,cn.y-P.y)>1500 || cn.m<0.06 || cn.m>P.mass*4.5) cre[i2]=newCreature();
+  }
+
+  // 野细胞之间也是真的会撞: 摆在最后做分离, 一帧内把重叠彻底分开(大的占地多, 小的让得多)
+  for(var 轮=0;轮<2;轮++){
+    for(var a1=0;a1<cre.length;a1++){
+      var A=cre[a1], rA=R(A.m);
+      for(var b1=a1+1;b1<cre.length;b1++){
+        var B=cre[b1], rB=R(B.m);
+        var dxAB=B.x-A.x, dyAB=B.y-A.y, dAB=Math.hypot(dxAB,dyAB)||1;
+        var 叠AB=rA+rB-dAB;
+        if(叠AB<=0.01) continue;
+        var uxAB=dxAB/dAB, uyAB=dyAB/dAB, 总AB=rA+rB;
+        var kA=rB/总AB, kB=rA/总AB;      // 大的少动, 小的多动
+        A.x=clamp(A.x-uxAB*叠AB*kA,-WORLD,WORLD); A.y=clamp(A.y-uyAB*叠AB*kA,-WORLD,WORLD);
+        B.x=clamp(B.x+uxAB*叠AB*kB,-WORLD,WORLD); B.y=clamp(B.y+uyAB*叠AB*kB,-WORLD,WORLD);
+      }
+    }
+  }
+  // 玩家跟差不多大的对手也顶一下, 别让自己整个嵌在人家身子里
+  for(var q2=0;q2<cre.length;q2++){
+    var o2=cre[q2], r2=R(o2.m), d2=Math.hypot(o2.x-P.x,o2.y-P.y)||1, 叠2=pr+r2-d2;
+    if(叠2<=0.01 || pr>r2*1.06 || r2>pr*1.06) continue;
+    var ux2=(o2.x-P.x)/d2, uy2=(o2.y-P.y)/d2;
+    o2.x+=ux2*叠2*0.5; o2.y+=uy2*叠2*0.5;
+    P.x-=ux2*叠2*0.5; P.y-=uy2*叠2*0.5;
   }
 
   // 镜头: 下限 0.55, 不然大的时候镜头拉太远, 一屏全是食物点
@@ -279,8 +582,13 @@ function update(dt){
 // ── 画
 function drawCell(x,y,r,hue,opt){
   opt=opt||{};
-  r=Math.min(r,DRAW_R_CAP);
-  var t=performance.now()*0.0016;
+  r=Math.min(r,SET.maxD/2);
+  var t=performance.now()*0.0016+(opt.ph||0);
+  var col=opt.gray
+    ? {a:'hsla(210,6%,52%,0.88)', b:'hsla(208,7%,34%,0.86)', c:'hsla(210,9%,20%,0.92)',
+       rim:'hsla(210,10%,58%,0.3)', core:'hsla(210,8%,13%,0.7)', shin:'hsla(210,12%,66%,0.26)'}
+    : {a:'hsla('+hue+',88%,74%,0.95)', b:'hsla('+hue+',76%,48%,0.86)', c:'hsla('+hue+',82%,30%,0.92)',
+       rim:'hsla('+hue+',96%,82%,0.72)', core:'hsla('+hue+',72%,20%,0.72)', shin:'hsla('+hue+',100%,93%,0.55)'};
   var n=Math.max(26,Math.min(58,Math.floor(r*0.85)));
   ctx.beginPath();
   for(var i=0;i<=n;i++){
@@ -291,16 +599,16 @@ function drawCell(x,y,r,hue,opt){
   }
   ctx.closePath();
   var gr=ctx.createRadialGradient(x-r*0.35,y-r*0.35,r*0.05,x,y,r*1.05);
-  gr.addColorStop(0,'hsla('+hue+',88%,74%,0.95)');
-  gr.addColorStop(0.55,'hsla('+hue+',76%,48%,0.86)');
-  gr.addColorStop(1,'hsla('+hue+',82%,30%,0.92)');
+  gr.addColorStop(0,col.a);
+  gr.addColorStop(0.55,col.b);
+  gr.addColorStop(1,col.c);
   ctx.fillStyle=gr; ctx.fill();
   ctx.lineWidth=Math.max(1.1,r*0.05);
-  ctx.strokeStyle='hsla('+hue+',96%,82%,0.72)'; ctx.stroke();
+  ctx.strokeStyle=col.rim; ctx.stroke();
   ctx.beginPath(); ctx.arc(x+r*0.05,y+r*0.03,r*0.34,0,7);
-  ctx.fillStyle='hsla('+hue+',72%,20%,0.72)'; ctx.fill();
+  ctx.fillStyle=col.core; ctx.fill();
   ctx.beginPath(); ctx.arc(x-r*0.12,y-r*0.14,r*0.09,0,7);
-  ctx.fillStyle='hsla('+hue+',100%,93%,0.55)'; ctx.fill();
+  ctx.fillStyle=col.shin; ctx.fill();
   if(opt.cilia){
     var m=16+opt.cilia*7, cl=Math.max(3,r*0.16);
     ctx.strokeStyle='hsla('+hue+',95%,78%,0.5)'; ctx.lineWidth=Math.max(1,r*0.035);
@@ -311,6 +619,32 @@ function drawCell(x,y,r,hue,opt){
       ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
     }
   }
+  // 病毒: 跟细胞同一个身子, 只把鞭毛换成一圈尖刺
+  if(opt.spike){
+    var m2=16;                                     // 固定 16 根
+    var 弧=2*Math.PI*r/m2;                         // 相邻两根在膜边上的间距
+    var hw=Math.max(0.6, 弧*SET.spkWid);           // 根部宽度: 间距的多少倍(设置里调)
+    var sl=Math.max(2, r*SET.spkLen);              // 刺高: 半径的多少倍(设置里调)
+    ctx.fillStyle=opt.gray?'hsla(210,7%,50%,0.9)':'hsla('+hue+',95%,78%,0.85)';
+    ctx.strokeStyle=opt.gray?'hsla(210,10%,58%,0.2)':'hsla('+hue+',96%,86%,0.4)';
+    ctx.lineWidth=Math.max(0.7,r*0.022);
+    for(var k2=0;k2<m2;k2++){
+      var aa2=k2/m2*Math.PI*2+Math.sin(t*0.7+k2*0.9)*0.035;   // 同鞭毛那样轻晃
+      var 底=x+Math.cos(aa2)*r*0.95, 底y=y+Math.sin(aa2)*r*0.95;
+      var 尖x=x+Math.cos(aa2)*(r+sl), 尖y=y+Math.sin(aa2)*(r+sl);
+      var pa=aa2+Math.PI/2;
+      ctx.beginPath();
+      ctx.moveTo(底-Math.cos(pa)*hw, 底y-Math.sin(pa)*hw);
+      ctx.lineTo(底+Math.cos(pa)*hw, 底y+Math.sin(pa)*hw);
+      ctx.lineTo(尖x, 尖y);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+}
+
+// 病毒: 长得跟细胞一样, 只是把鞭毛换成了一圈尖刺, 颜色灰
+function drawVirus(x,y,r,ph){
+  drawCell(x,y,r,0,{spike:1,gray:1,ph:ph});
 }
 
 function draw(){
@@ -353,6 +687,34 @@ function draw(){
     drawCell(o.x,o.y,r,o.hue);
   }
 
+  // 病毒: 带刺的灰球, 慢慢飘
+  for(var vi=0;vi<viruses.length;vi++){
+    var vr=viruses[vi], vR=R(vr.m);
+    if(vr.x<x0-vR-70||vr.x>x0+vw+vR+70||vr.y<y0-vR-70||vr.y>y0+vh+vR+70) continue;
+    drawVirus(vr.x,vr.y,vR,vr.ph,now);
+  }
+
+  // 被吃掉的细胞: 一路缩着滑进对方嘴里
+  for(var si=0;si<sucks.length;si++){
+    var sk=sucks[si], kk=sk.t/sk.dur, e=kk*kk, rr2=sk.r*(1-kk*0.9);
+    if(rr2<0.7) continue;
+    ctx.globalAlpha=0.92*(1-kk*0.45);
+    drawCell(sk.x+(sk.tx-sk.x)*e, sk.y+(sk.ty-sk.y)*e, rr2, sk.hue);
+    ctx.globalAlpha=1;
+  }
+
+  // 冲刺残影: 一串越来越淡的圆, 冲过去的那条线就留下来了
+  for(var qi=0;qi<尾迹.length;qi++){
+    var tq=尾迹[qi], kq=1-tq.h/0.5;
+    if(kq<=0) continue;
+    ctx.globalAlpha=0.34*kq*kq;
+    ctx.beginPath(); ctx.arc(tq.x,tq.y,tq.r*(0.32+0.55*kq),0,7);
+    ctx.fillStyle='hsla(152,100%,72%,1)'; ctx.fill();
+    ctx.lineWidth=Math.max(1,tq.r*0.06);
+    ctx.strokeStyle='hsla(152,100%,88%,'+(0.4*kq)+')'; ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+
   // 玩家
   var pr=R(P.mass);
   if(P.invuln>0 && Math.floor(now/90)%2===0){ ctx.globalAlpha=0.45; }
@@ -365,6 +727,28 @@ function draw(){
     ctx.beginPath(); ctx.arc(pp.x,pp.y,pp.r*(0.4+al*0.6),0,7);
     ctx.fillStyle='hsla('+pp.hue+',90%,68%,'+(al*0.85)+')'; ctx.fill();
   }
+
+  // 冲击波: 吃掉时从接触点扩散出去的一圈
+  for(var ri=0;ri<rings.length;ri++){
+    var rg=rings[ri], kr=rg.t/rg.dur, er=1-Math.pow(1-kr,2);
+    ctx.beginPath(); ctx.arc(rg.x,rg.y,rg.r*(0.55+er*2.9),0,7);
+    ctx.strokeStyle='hsla('+rg.hue+',100%,82%,'+(0.5*(1-kr)*(1-kr))+')';
+    ctx.lineWidth=rg.w*(1-kr)+0.8/zoom; ctx.stroke();
+  }
+
+  // 跳出来的 "+质量"
+  if(texts.length){
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    var fs=Math.max(11,16/zoom);
+    ctx.font='700 '+fs+'px -apple-system,"PingFang SC",system-ui,sans-serif';
+    for(var ti=0;ti<texts.length;ti++){
+      var tt=texts[ti], kt=tt.t/tt.dur;
+      ctx.globalAlpha=1-kt*kt;
+      ctx.fillStyle='hsla('+tt.hue+',100%,80%,.95)';
+      ctx.fillText(tt.txt, tt.x, tt.y-26/zoom-kt*40/zoom);
+    }
+    ctx.globalAlpha=1; ctx.textAlign='start'; ctx.textBaseline='alphabetic';
+  }
   ctx.restore();
 }
 
@@ -372,12 +756,79 @@ function hud(){
   elStage.textContent=STAGES[Math.min(STAGES.length-1,P.evo)];
   elMass.textContent=P.mass.toFixed(1);
   elEaten.textContent=eatenCount;
-  elDnaV.textContent=Math.floor(P.dna)+' / '+P.need;
+  elDnaV.textContent=(P.need>=100?P.dna.toFixed(0):P.dna.toFixed(1))+' / '+(P.need>=100?Math.round(P.need):P.need.toFixed(1));
   elFill.style.width=Math.min(100,P.dna/P.need*100)+'%';
+  if(elSet.classList.contains('on')) 设置提示();
   var html='';
   for(var k in P.muts){ var m=MUTS.filter(function(x){return x.id===k;})[0]; if(m) html+='<span class=mut>'+m.icon+' '+m.name+(P.muts[k]>1?' ×'+P.muts[k]:'')+'</span>'; }
   if(elMuts.innerHTML!==html) elMuts.innerHTML=html;
 }
+
+// ── 设置面板: 改完立刻生效, 存进 colony.store
+var sMinR=$('#sMinR'), sMinN=$('#sMinN'), sMaxR=$('#sMaxR'), sMaxN=$('#sMaxN'), sHint=$('#sHint'), elSet=$('#set');
+var sSpkR=$('#sSpkR'), sSpkN=$('#sSpkN'), sSpkW=$('#sSpkW'), sSpkWn=$('#sSpkWn');
+var sDnaR=$('#sDnaR'), sDnaN=$('#sDnaN');
+var sSprR=$('#sSprR'), sSprN=$('#sSprN');
+var sDenR=$('#sDenR'), sDenN=$('#sDenN');
+// 病毒刺的长度可变, 碰到它时算到哪儿: 按刺的 0.76 算(默认 0.34 时正好 1.26 倍)
+function 病毒碰半径(r){ return r*(1+SET.spkLen*0.76); }
+var 设置前='play';
+function 设置提示(){
+  sHint.textContent='你现在质量 '+P.mass.toFixed(1)+'，直径 '+Math.round(R(P.mass)*2)+'px，体积 '+体积(R(P.mass)).toFixed(1)+'（最小的细胞算 1）。'
+    +' 这一轮要攒 '+P.need.toFixed(1)+' DNA；吃掉的东西给多少看它的体积（系数 '+SET.dnaK+'）。'
+    +' 刺高 '+SET.spkLen+'×半径，刺宽 '+SET.spkWid+'×间距。'
+    +' 冲刺 1 秒、冷却 1 秒；只要进度条上还有值就能冲，一次花掉进度的 '+(SET.sprintCost*100).toFixed(0)+'%（现在 '+冲刺价().toFixed(2)+' DNA），不够一份就把剩下的花光。';
+}
+var 上={ dnaK:SET.dnaK, minD:SET.minD };   // 上一回真正生效的值, 用来看这次改了多少
+function 应用设置(存){
+  var 旧K=上.dnaK||0.12, 旧min=上.minD;
+  SET.minD=clamp(Math.round(SET.minD),6,600); SET.maxD=clamp(Math.round(SET.maxD),10,900);
+  SET.spkLen=clamp(+(+SET.spkLen).toFixed(2),0.04,1.2); SET.spkWid=clamp(+(+SET.spkWid).toFixed(2),0.02,0.8);
+  SET.dnaK=clamp(+(+SET.dnaK).toFixed(2),0.02,0.6);
+  SET.sprintCost=clamp(+(+SET.sprintCost).toFixed(2),0,0.5);
+  SET.density=clamp(+(+SET.density).toFixed(2),0.1,1.5);
+  按密度补();   // 拖的时候能当场看到变稀/变密(设置面板开着时游戏是 pause, 也算场上)
+  if(SET.maxD<SET.minD+4) SET.maxD=SET.minD+4;
+  sMinR.value=SET.minD; sMinN.value=SET.minD; sMaxR.value=SET.maxD; sMaxN.value=SET.maxD;
+  sSpkR.value=SET.spkLen; sSpkN.value=SET.spkLen; sSpkW.value=SET.spkWid; sSpkWn.value=SET.spkWid;
+  sDnaR.value=SET.dnaK; sDnaN.value=SET.dnaK;
+  sSprR.value=SET.sprintCost; sSprN.value=SET.sprintCost;
+  sDenR.value=SET.density; sDenN.value=SET.density;
+  var cvV=$('#sVirus'); if(cvV) cvV.checked=!!SET.virus;
+  var btV=$('#btVirus'); if(btV) btV.textContent=SET.virus?' · 灰刺是病毒，碰一下两边都掉 DNA':'';
+  补病毒();   // 刚打开 / 刚关掉, 场上跟着变
+  // 改了尺子或系数, 要攒的量跟着换, 但已经攒的进度不白丢(按比例挪)
+  var 比=Math.pow(旧min/SET.minD,3)*(SET.dnaK/旧K);
+  if(isFinite(比) && 比>0) P.need=Math.max(0.5, P.need*比);
+  var cs=$('#sSnd'); if(cs) cs.checked=!静音;
+  设置提示();
+  if(存) store('cellSet',{minD:SET.minD,maxD:SET.maxD,spkLen:SET.spkLen,spkWid:SET.spkWid,dnaK:SET.dnaK,sprintCost:SET.sprintCost,density:SET.density,virus:SET.virus,静音:静音});
+  上.dnaK=SET.dnaK; 上.minD=SET.minD;
+}
+function 关设置(){ elSet.classList.remove('on'); if(state==='pause') state=(设置前==='play'?'play':'menu'); }
+$('#btnSet').onclick=function(){
+  设置前=state;
+  if(state==='play') state='pause';
+  elSet.classList.add('on'); 应用设置(false);
+};
+$('#sClose').onclick=关设置;
+$('#sDef').onclick=function(){ SET.minD=SET_DEF.minD; SET.maxD=SET_DEF.maxD; SET.spkLen=SET_DEF.spkLen; SET.spkWid=SET_DEF.spkWid; SET.dnaK=SET_DEF.dnaK; SET.sprintCost=SET_DEF.sprintCost; SET.density=SET_DEF.density; SET.virus=SET_DEF.virus; 应用设置(true); };
+sMinR.oninput=function(){ SET.minD=+sMinR.value; 应用设置(true); };
+sMaxR.oninput=function(){ SET.maxD=+sMaxR.value; 应用设置(true); };
+$('#sSnd').onchange=function(){ 静音=!this.checked; if(!静音){ 醒茶(); 吞声(0.3); } 应用设置(true); };
+sMinN.oninput=function(){ if(+sMinN.value>=6){ SET.minD=+sMinN.value; 应用设置(true); } };
+sMaxN.oninput=function(){ if(+sMaxN.value>=10){ SET.maxD=+sMaxN.value; 应用设置(true); } };
+sSpkR.oninput=function(){ SET.spkLen=+sSpkR.value; 应用设置(true); };
+sSpkW.oninput=function(){ SET.spkWid=+sSpkW.value; 应用设置(true); };
+sSpkN.oninput=function(){ var v=+sSpkN.value; if(v>=0.04){ SET.spkLen=v; 应用设置(true); } };
+sSpkWn.oninput=function(){ var v=+sSpkWn.value; if(v>=0.02){ SET.spkWid=v; 应用设置(true); } };
+sDnaR.oninput=function(){ SET.dnaK=+sDnaR.value; 应用设置(true); };
+sDnaN.oninput=function(){ var v=+sDnaN.value; if(v>=0.02){ SET.dnaK=v; 应用设置(true); } };
+$('#sVirus').onchange=function(){ SET.virus=this.checked; 撞过的={}; 应用设置(true); };
+sSprR.oninput=function(){ SET.sprintCost=+sSprR.value; 应用设置(true); };
+sSprN.oninput=function(){ var v=+sSprN.value; if(v>=0){ SET.sprintCost=v; 应用设置(true); } };
+sDenR.oninput=function(){ SET.density=+sDenR.value; 应用设置(true); };
+sDenN.oninput=function(){ var v=+sDenN.value; if(v>=0.1){ SET.density=v; 应用设置(true); } };
 
 // ── 主循环
 var last=performance.now();
@@ -390,17 +841,29 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
-$('#btnStart').onclick=function(){ $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
-$('#btnAgain').onclick=function(){ $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnStart').onclick=function(){ 醒茶(); $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnAgain').onclick=function(){ 醒茶(); $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
 
-window.pick=function(x,y){
-  var w=screenToWorld(x,y);
-  if(Math.hypot(w.x-P.x,w.y-P.y)<Math.min(R(P.mass),DRAW_R_CAP)) return '你的细胞，质量 '+P.mass.toFixed(1)+'，DNA '+Math.floor(P.dna)+'/'+P.need;
+window.pick=function(x,y){  var w=screenToWorld(x,y);
+  if(Math.hypot(w.x-P.x,w.y-P.y)<R(P.mass)) return '你的细胞，质量 '+P.mass.toFixed(1)+'，DNA '+Math.floor(P.dna)+'/'+P.need;
   for(var i=0;i<cre.length;i++){ var o=cre[i]; if(Math.hypot(w.x-o.x,w.y-o.y)<R(o.m)) return '别的细胞，质量 '+o.m.toFixed(1)+(R(o.m)>R(P.mass)?'（比你大，会吃你）':'（比你小，可以吃）'); }
+  for(var vi=0;vi<viruses.length;vi++){ var vr=viruses[vi]; if(Math.hypot(w.x-vr.x,w.y-vr.y)<病毒碰半径(R(vr.m))) return '带刺的病毒，碰到两边都掉 DNA'; }
   return '培养皿里的空间';
 };
 
+// 调试用: 在控制台/agent 里看一眼当前状态(不影响游戏)
+window.__状态=function(){ return {P:P, 病毒:viruses.map(function(v){return {v:v.v, m:v.m, r:R(v.m), x:v.x, y:v.y};}), SET:SET, 需求:P.need, 体积:体积(R(P.mass)), 半径:R(P.mass), zoom:zoom, 野细胞:cre.length, 养分:food.length, 目标细胞:目标细胞(), 目标养分:目标养分(), 细胞表:cre.map(function(c,i){return {i:i, m:c.m, r:R(c.m), x:c.x, y:c.y};})}; };
+
 load('bestEvo',0).then(function(v){ bestEvo=v||0; $('#bestStage').textContent=STAGES[Math.min(STAGES.length-1,bestEvo)]; });
+load('cellSet',null).then(function(v){ if(v){ if(v.minD&&v.maxD){ SET.minD=v.minD; SET.maxD=v.maxD; }
+    if(v.spkLen) SET.spkLen=v.spkLen;
+    if(v.spkWid) SET.spkWid=v.spkWid;
+    if(v.dnaK) SET.dnaK=v.dnaK;
+    if(v.sprintCost!=null) SET.sprintCost=v.sprintCost;
+    if(v.density) SET.density=v.density;
+    if(v.virus) SET.virus=true; }
+  if(v&&v.静音) 静音=true;
+  应用设置(false); });
 reset(); state='menu';
 requestAnimationFrame(loop);
 })();

@@ -10476,6 +10476,8 @@ const 窗口 = {
     el.querySelector('[data-min]').onclick = () => 窗口.收(w);
     el.querySelector('[data-x]').onclick = () => 窗口.关(键);
     el.addEventListener('pointerdown', () => 窗口.前(el), true);
+    // TUI 视图下主区是满屏对话, 新开的窗被它整个盖住: 切回桌面视图, 开完立刻看得见
+    if (typeof 双视图 !== 'undefined' && 双视图.当前 === 'tui') 双视图.换('desk').catch(() => { });
     窗口.摆(w);
     窗口.前(el);
     窗口.列表();
@@ -12744,9 +12746,11 @@ $('u-desk').onclick = () => { // 桌面视图: 右边整块换回块和小应用
   开.forEach(w => 窗口.收(w));
   if (!开.length) 对话框.提示('桌面上没有开着的窗');
 };
-$('u-wins').onclick = e => {
+$('u-wins').onclick = e => {   // 侧栏点开着的窗: 放出来、到最前; TUI 视图下先切回桌面, 不然窗在满屏对话下面, 点了看着没反应
   const k = e.target.closest('[data-k]');
-  if (k && UI.wins.has(k.dataset.k)) 窗口.前(UI.wins.get(k.dataset.k).el);
+  if (!k || !UI.wins.has(k.dataset.k)) return;
+  if (typeof 双视图 !== 'undefined' && 双视图.当前 === 'tui') 双视图.换('desk').catch(() => { });
+  窗口.前(UI.wins.get(k.dataset.k).el);
 };
 const 钟 = () => { // 顶栏时钟
   const d = new Date(), c = $('u-clock');
