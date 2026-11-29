@@ -118,6 +118,7 @@ button.go.sm{margin-top:0;padding:10px 30px;font-size:14px}
     <div class='row'><label>冲刺消耗</label><input type='range' id='sSprR' min='0' max='0.5' step='0.01'><input type='number' id='sSprN' min='0' max='0.5' step='0.01'><span>×进度</span></div>
     <div class='row'><label>病毒</label><label class='chk'><input type='checkbox' id='sVirus'> 场上放带尖刺的灰病毒（碰到两边都损 DNA）</label></div>
     <div class='row'><label>音量</label><input type='range' id='sVolR' min='0' max='1' step='0.05'><input type='number' id='sVolN' min='0' max='1' step='0.05'><span>×</span></div>
+    <div class='row'><label>音乐音量</label><input type='range' id='sBgmR' min='0' max='1' step='0.05'><input type='number' id='sBgmN' min='0' max='1' step='0.05'><span>×</span></div>
     <div class='row'><label>音效</label><label class='chk'><input type='checkbox' id='sSnd' checked> 吃掉 / 被吃掉时出声</label></div>
     <div class='row2'><button class='go sm' id='sClose'>好了</button><button class='ghost' id='sDef'>恢复默认</button></div>
   </div>
@@ -292,7 +293,7 @@ function 醒茶(){
 }
 // 浏览器要求先有真人的一次点击才允许出声: 第一次按/点时再解一次锁, 免得白跑
 ['pointerdown','keydown','touchstart'].forEach(function(ev){
-  addEventListener(ev, function(){ 醒茶(); if(环境节点) 环境(state==='play'); }, {once:true, passive:true});
+  addEventListener(ev, function(){ 醒茶(); 曲起(); 曲声(); if(环境节点) 环境(state==='play'); }, {once:true, passive:true});
 });
 function 噪源(){ var a=音响(); if(!a) return null;
   if(!噪底){ var n=Math.floor(a.sampleRate*0.4), b=a.createBuffer(1,n,a.sampleRate), d=b.getChannelData(0);
@@ -387,8 +388,49 @@ function 进化声(){
   for(var i=0;i<串.length;i++) 铃音(串[i], 1.35, 0.06, t+i*0.13);
   放音(196, 196, 1.7, 'sine', 0.045, t, 0.2);
 }
-// 环境垫: 极轻的一层和声, 一直在慢慢呼吸
+// ── 背景音乐: 用 Colony 仓库里的 media/bgm.m4a 循环放, 替掉原来那层合成的和声垫
+// 隔离窗是 srcdoc, 相对路径会解析成 about:srcdoc/media/... 拿不到;
+// 但它继承父页的 baseURI, 从那儿能推出真正的位置。fetch 过不了(CORS),
+// audio 标签不受这个限制, 所以直接把地址给它 src。
+var BGM = {放:null, 开:true, 音量:0.62, 卡:'', 起过:false};
+var 要环境垫=false;   // 有真曲子之后合成垫就不响了; 想留着听把它改 true
+try{ window.__BGM=BGM; }catch(e){}
+function 曲址(){
+  try{ return document.baseURI.replace(/[^\/]*$/, '') + 'media/bgm.m4a'; }
+  catch(e){ return 'media/bgm.m4a'; }
+}
+function 建曲(){
+  if(BGM.放) return BGM.放;
+  var a=new Audio();
+  a.src=曲址(); a.loop=true; a.preload='auto'; a.volume=0;
+  a.addEventListener('error', function(){ BGM.卡='曲子加载不出来: '+a.src; });
+  BGM.放=a;
+  return a;
+}
+// 音量: 玩的时候正常, 菜单/进化/结束压到三成多, 不抢戏; 静音就彻底没
+function 曲声(){
+  var a=BGM.放; if(!a) return;
+  var 目标 = (!BGM.开||静音) ? 0 : BGM.音量*SET.vol*(state==='play' ? 1 : 0.35);
+  try{ a.volume=Math.max(0,Math.min(1,目标)); }catch(e){}
+}
+// 起播: 浏览器要一次真人手势, 所以挂在开始按钮和第一次按键上
+function 曲起(){
+  if(!BGM.开||静音) return;
+  var a=建曲();
+  if(!a.paused) return;
+  var p=a.play();
+  if(p&&p.catch) p.catch(function(e){
+    BGM.卡 = (e&&e.name==='NotAllowedError') ? '等你点一下才出声' : ((e&&e.message)||'放不出来');
+  }).then(function(){ BGM.卡=''; BGM.起过=true; });
+}
+function 曲停(){ var a=BGM.放; if(a){ try{ a.pause(); }catch(e){} } }
+
+// 环境垫: 极轻的一层和声。现在有真曲子了, 默认不再响, 只留代码给需要时开
 function 环境(开){
+  // 现在放的是真曲子, 这层合成的和声垫整个不要了。
+  // 以前只是把目标增益压到 0.0001, 但里面那个 LFO 一直在加减 0.3 —— 压不下去,
+  // 110/164/220 Hz 三个正弦就这样一直嗡嗡响。所以这里直接不建、也不连。
+  if(!要环境垫){ if(环境节点){ try{ 环境节点.g.disconnect(); }catch(e){} 环境节点=null; } return; }
   var a=音响(); if(!a) return;
   if(!环境节点){
     var g=a.createGain(); g.gain.value=0.0001; g.connect(总线滤);
@@ -446,6 +488,7 @@ function 浮字(x,y,txt,hue){ texts.push({x:x,y:y,txt:txt,t:0,dur:0.95,hue:hue||
 // ── 进化
 function openEvo(){
   state='evo';
+  曲声();
   var pool=MUTS.filter(function(m){ return (P.muts[m.id]||0)<m.max; }).slice();
   var pick=[];
   while(pick.length<3 && pool.length){ pick.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]); }
@@ -495,6 +538,7 @@ function die(from){
   if(P.lives>0){ P.lives--; P.mass=Math.max(1,P.mass*0.45); P.invuln=2.4; shake=14; 被吞声(); return; }
   被吞声();  shake=22;
   环境(false);
+  曲声();
   state='over';
   var secs=Math.round((performance.now()-t0)/1000);
   $('#sTime').textContent=secs+'s'; $('#sMass').textContent=P.mass.toFixed(1);
@@ -870,7 +914,7 @@ var sSpkR=$('#sSpkR'), sSpkN=$('#sSpkN'), sSpkW=$('#sSpkW'), sSpkWn=$('#sSpkWn')
 var sDnaR=$('#sDnaR'), sDnaN=$('#sDnaN');
 var sSprR=$('#sSprR'), sSprN=$('#sSprN');
 var sDenR=$('#sDenR'), sDenN=$('#sDenN');
-var sVolR=$('#sVolR'), sVolN=$('#sVolN');
+var sVolR=$('#sVolR'), sVolN=$('#sVolN'), sBgmR=$('#sBgmR'), sBgmN=$('#sBgmN');
 // 病毒刺的长度可变, 碰到它时算到哪儿: 按刺的 0.76 算(默认 0.34 时正好 1.26 倍)
 function 病毒碰半径(r){ return r*(1+SET.spkLen*0.76); }
 var 设置前='play';
@@ -904,8 +948,10 @@ function 应用设置(存){
   if(isFinite(比) && 比>0) P.need=Math.max(0.5, P.need*比);
   var cs=$('#sSnd'); if(cs) cs.checked=!静音;
   if(sVolR){ sVolR.value=SET.vol; sVolN.value=SET.vol; }
+  if(sBgmR){ sBgmR.value=BGM.音量; sBgmN.value=BGM.音量; }
   if(总线) 总线.gain.value=静音?0:SET.vol;   // 音量当场生效
   if(环境节点) 环境(state==='play');
+  if(BGM.放) 曲声();   // 曲子跟着音量和静音走
   设置提示();
   if(存) store('cellSet',{minD:SET.minD,maxD:SET.maxD,spkLen:SET.spkLen,spkWid:SET.spkWid,dnaK:SET.dnaK,sprintCost:SET.sprintCost,density:SET.density,virus:SET.virus,vol:SET.vol,静音:静音});
   上.dnaK=SET.dnaK; 上.minD=SET.minD;
@@ -920,8 +966,10 @@ $('#sClose').onclick=关设置;
 $('#sDef').onclick=function(){ SET.minD=SET_DEF.minD; SET.maxD=SET_DEF.maxD; SET.spkLen=SET_DEF.spkLen; SET.spkWid=SET_DEF.spkWid; SET.dnaK=SET_DEF.dnaK; SET.sprintCost=SET_DEF.sprintCost; SET.density=SET_DEF.density; SET.virus=SET_DEF.virus; 应用设置(true); };
 sMinR.oninput=function(){ SET.minD=+sMinR.value; 应用设置(true); };
 sMaxR.oninput=function(){ SET.maxD=+sMaxR.value; 应用设置(true); };
-$('#sSnd').onchange=function(){ 静音=!this.checked; if(!静音){ 醒茶(); 吞声(0.3); } 环境(state==='play'); 应用设置(true); };
+$('#sSnd').onchange=function(){ 静音=!this.checked; if(!静音){ 醒茶(); 曲起(); 吞声(0.3); } 曲声(); 环境(state==='play'); 应用设置(true); };
 sVolR.oninput=function(){ SET.vol=+sVolR.value; 应用设置(true); };
+sBgmR.oninput=function(){ BGM.音量=+sBgmR.value; 曲声(); 曲起(); store('bgmVol',BGM.音量); };
+sBgmN.oninput=function(){ var v=+sBgmN.value; if(v>=0){ BGM.音量=v; 曲声(); 曲起(); store('bgmVol',BGM.音量); } };
 sVolN.oninput=function(){ var v=+sVolN.value; if(v>=0){ SET.vol=v; 应用设置(true); } };
 sMinN.oninput=function(){ if(+sMinN.value>=6){ SET.minD=+sMinN.value; 应用设置(true); } };
 sMaxN.oninput=function(){ if(+sMaxN.value>=10){ SET.maxD=+sMaxN.value; 应用设置(true); } };
@@ -948,8 +996,8 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
-$('#btnStart').onclick=function(){ 醒茶(); 环境(true); $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
-$('#btnAgain').onclick=function(){ 醒茶(); 环境(true); $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnStart').onclick=function(){ 醒茶(); 曲起(); 曲声(); $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnAgain').onclick=function(){ 醒茶(); 曲起(); 曲声(); $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
 
 window.pick=function(x,y){  var w=screenToWorld(x,y);
   if(Math.hypot(w.x-P.x,w.y-P.y)<R(P.mass)) return '你的细胞，质量 '+P.mass.toFixed(1)+'，DNA '+Math.floor(P.dna)+'/'+P.need;
@@ -962,6 +1010,7 @@ window.pick=function(x,y){  var w=screenToWorld(x,y);
 window.__状态=function(){ return {P:P, 病毒:viruses.map(function(v){return {v:v.v, m:v.m, r:R(v.m), x:v.x, y:v.y};}), SET:SET, 需求:P.need, 体积:体积(R(P.mass)), 半径:R(P.mass), zoom:zoom, 野细胞:cre.length, 养分:food.length, 目标细胞:目标细胞(), 目标养分:目标养分(), 细胞表:cre.map(function(c,i){return {i:i, m:c.m, r:R(c.m), x:c.x, y:c.y};})}; };
 
 load('bestEvo',0).then(function(v){ bestEvo=v||0; $('#bestStage').textContent=STAGES[Math.min(STAGES.length-1,bestEvo)]; });
+load('bgmVol',null).then(function(v){ if(typeof v==='number'&&v>=0){ BGM.音量=Math.min(1,v); if(sBgmR){ sBgmR.value=BGM.音量; sBgmN.value=BGM.音量; } } });
 load('cellSet',null).then(function(v){ if(v){ if(v.minD&&v.maxD){ SET.minD=v.minD; SET.maxD=v.maxD; }
     if(v.spkLen) SET.spkLen=v.spkLen;
     if(v.spkWid) SET.spkWid=v.spkWid;
