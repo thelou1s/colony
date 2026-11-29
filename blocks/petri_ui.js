@@ -302,10 +302,10 @@ const 框样式 = `.u-ov button,.u-ov input,.u-ov select{font-family:inherit}.u-
 const 骨架 = `<div class="u-shell"><div class="u-side"><div class="u-sb-head"><span class="u-sb-title">
   Colony</span></div><div class="u-sb-list">
   <div class="u-sb-item" id="u-agent" title="TUI: 一切皆对话。你要做什么, 它去做"><span class="u-prompt">:&gt;</span> TUI（全能agent）</div>
-  <div class="u-sb-item on" id="u-desk" title="把窗都收起来, 看桌面">🖥 桌面</div>
+  <div class="u-sb-item on" id="u-desk" title="GUI 视图: 块和小应用"><span class="u-prompt">▣</span> GUI（桌面）</div>
   <div id="u-wins"></div><div id="u-slot"></div></div></div>
   <div class="u-main"><div class="u-page" id="u-page"><div class="u-head"><div class="u-brand">
-  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.5.0</span></div></div>
+  <div class="u-mark">C</div><div><h1>Colony</h1><span class="u-sub">v0.5.1</span></div></div>
   <div class="u-acts"><span class="u-clock" id="u-clock"></span>
   <button class="u-round" id="u-set" title="Stem 面板: 管块、导入导出(单独打开时是界面设置)">⚙</button>
   <div class="u-tiles" id="u-tiles"></div></div></div>
