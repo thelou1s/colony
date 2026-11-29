@@ -117,6 +117,7 @@ button.go.sm{margin-top:0;padding:10px 30px;font-size:14px}
     <div class='row'><label>场上密度</label><input type='range' id='sDenR' min='0.1' max='1.5' step='0.05'><input type='number' id='sDenN' min='0.1' max='1.5' step='0.05'><span>×</span></div>
     <div class='row'><label>冲刺消耗</label><input type='range' id='sSprR' min='0' max='0.5' step='0.01'><input type='number' id='sSprN' min='0' max='0.5' step='0.01'><span>×进度</span></div>
     <div class='row'><label>病毒</label><label class='chk'><input type='checkbox' id='sVirus'> 场上放带尖刺的灰病毒（碰到两边都损 DNA）</label></div>
+    <div class='row'><label>音量</label><input type='range' id='sVolR' min='0' max='1' step='0.05'><input type='number' id='sVolN' min='0' max='1' step='0.05'><span>×</span></div>
     <div class='row'><label>音效</label><label class='chk'><input type='checkbox' id='sSnd' checked> 吃掉 / 被吃掉时出声</label></div>
     <div class='row2'><button class='go sm' id='sClose'>好了</button><button class='ghost' id='sDef'>恢复默认</button></div>
   </div>
@@ -139,7 +140,7 @@ function rand(a,b){ return a+Math.random()*(b-a); }
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 
 // ── 设置: 所有细胞(玩家也算)共用同一个直径范围
-var SET={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false }, SET_DEF={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false };
+var SET={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false, vol:0.75 }, SET_DEF={ minD:22, maxD:300, spkLen:0.34, spkWid:0.1, dnaK:0.12, sprintCost:0.12, density:0.5, virus:false, vol:0.75 };
 var MASS_MIN_DRAW=0.2;   // 质量低于它的都画成最小直径
 // 质量 → 半径: 在 [最小直径/2, 最大直径/2] 之间按质量等比铺开, 谁比谁大还是分得清
 function R(m){
@@ -264,47 +265,148 @@ function burst(x,y,hue,n){
 }
 
 // ── 音效: 全在本地合成, 不加载任何文件(隔离窗里没有网也不影响)
+// 所有声音都过一条低通总线 + 一点空间延迟, 起音都留缓坡: 听着像水里闷闷的软响, 不扎耳
 var AC=null, 噪底=null, 静音=false;
-function 音响(){ if(AC) return AC; var C=window.AudioContext||window.webkitAudioContext;
-  if(!C) return null; try{ AC=new C(); }catch(e){ return null; } return AC; }
-function 醒茶(){ var a=音响(); if(a && a.state==='suspended') a.resume().catch(function(){}); return a; }
+var 总线=null, 总线滤=null, 空间=null, 环境节点=null;
+function 音响(){
+  if(AC) return AC;
+  var C=window.AudioContext||window.webkitAudioContext;
+  if(!C) return null;
+  try{ AC=new C(); }catch(e){ return null; }
+  总线滤=AC.createBiquadFilter(); 总线滤.type='lowpass';
+  总线滤.frequency.value=3400; 总线滤.Q.value=0.3;      // 削掉刺耳的高频
+  总线=AC.createGain(); 总线.gain.value=SET.vol;
+  总线滤.connect(总线); 总线.connect(AC.destination);
+  空间=AC.createDelay(0.6); 空间.delayTime.value=0.19;   // 一点点余响
+  var 回=AC.createGain(); 回.gain.value=0.3;
+  var 湿=AC.createGain(); 湿.gain.value=0.32;
+  总线.connect(空间); 空间.connect(回); 回.connect(空间);
+  空间.connect(湿); 湿.connect(AC.destination);
+  return AC;
+}
+function 醒茶(){
+  var a=音响(); if(!a) return null;
+  if(a.state==='suspended') a.resume().catch(function(){});
+  if(总线) 总线.gain.value=静音?0:SET.vol;
+  return a;
+}
+// 浏览器要求先有真人的一次点击才允许出声: 第一次按/点时再解一次锁, 免得白跑
+['pointerdown','keydown','touchstart'].forEach(function(ev){
+  addEventListener(ev, function(){ 醒茶(); if(环境节点) 环境(state==='play'); }, {once:true, passive:true});
+});
 function 噪源(){ var a=音响(); if(!a) return null;
   if(!噪底){ var n=Math.floor(a.sampleRate*0.4), b=a.createBuffer(1,n,a.sampleRate), d=b.getChannelData(0);
     for(var i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n); 噪底=b; }
   return 噪底; }
-function 放噪(t0,dur,freq,Q,vol){ var a=音响(); if(!a||静音) return; var b=噪源(); if(!b) return;
-  var s=a.createBufferSource(); s.buffer=b;
-  var bp=a.createBiquadFilter(); bp.type='bandpass'; bp.frequency.setValueAtTime(freq,t0); bp.Q.value=Q||2;
-  var g=a.createGain(); g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(vol,t0+0.012);
+// 气息: 低通过的低频噪声, 起音留缓坡, 像水里在流动
+function 放噪(t0,dur,freq,vol,at){
+  var a=音响(); if(!a||静音) return; var bf=噪源(); if(!bf) return;
+  at=at||0.05;
+  var s=a.createBufferSource(); s.buffer=bf;
+  var lp=a.createBiquadFilter(); lp.type='lowpass'; lp.Q.value=0.4;
+  lp.frequency.setValueAtTime(Math.max(120,freq),t0);
+  lp.frequency.exponentialRampToValueAtTime(Math.max(120,freq*0.55),t0+dur);
+  var g=a.createGain();
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.linearRampToValueAtTime(vol,t0+at);
   g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-  s.connect(bp); bp.connect(g); g.connect(a.destination); s.start(t0); s.stop(t0+dur+0.03); }
-function 放音(f1,f2,dur,type,vol,t0){ var a=音响(); if(!a||静音) return;
-  var o=a.createOscillator(), g=a.createGain(); o.type=type||'sine';
+  s.connect(lp); lp.connect(g); g.connect(总线滤);
+  s.start(t0); s.stop(t0+dur+0.06);
+}
+// 单音: 慢慢起、慢慢落; 要滑也只是轻轻滑一下
+function 放音(f1,f2,dur,type,vol,t0,at){
+  var a=音响(); if(!a||静音) return;
+  at=at||0.02;
+  var o=a.createOscillator(), g=a.createGain();
+  o.type=type||'sine';
   o.frequency.setValueAtTime(Math.max(20,f1),t0);
-  o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t0+dur);
-  g.gain.setValueAtTime(0.0001,t0); g.gain.linearRampToValueAtTime(vol,t0+0.012);
+  if(f2 && Math.abs(f2-f1)>0.5) o.frequency.exponentialRampToValueAtTime(Math.max(20,f2),t0+dur);
+  g.gain.setValueAtTime(0.0001,t0);
+  g.gain.linearRampToValueAtTime(vol,t0+at);
   g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
-  o.connect(g); g.connect(a.destination); o.start(t0); o.stop(t0+dur+0.03); }
-// 吃掉别人: 沉的水泡声, 吃得越大越闷越粗
-function 吞声(k){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime; k=clamp(k,0,1);
-  放音(230-80*k, 66-22*k, 0.15+0.05*k, 'sine', 0.15+0.07*k, t);
-  放音(140-40*k, 58, 0.1, 'triangle', 0.06, t);
-  放噪(t, 0.13, 480+1400*k, 1.7, 0.09+0.08*k); }
-// 自己被吞: 一降到底, 再叠一层碎裂
-function 被吞声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
-  放音(330, 42, 0.5, 'sawtooth', 0.17, t);
-  放音(165, 30, 0.66, 'sine', 0.2, t+0.02);
-  放噪(t, 0.55, 300, 1.0, 0.15); }
-// 被病毒扎到: 高频短削, 像针尖划一下
-function 刺痛声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
-  放音(1400, 480, 0.09, 'square', 0.075, t);
-  放音(2400, 900, 0.06, 'triangle', 0.05, t);
-  放噪(t, 0.16, 3400, 3.5, 0.12); }
-
-// 冲刺: 短促的气流声
-function 冲刺耗声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
-  放噪(t, 0.22, 900, 1.2, 0.1);
-  放音(420, 180, 0.16, 'triangle', 0.05, t); }
+  o.connect(g); g.connect(总线滤);
+  o.start(t0); o.stop(t0+dur+0.08);
+}
+// 软铃: 基音 + 八度 + 十二度, 余音长, 音量小
+function 铃音(f,dur,vol,t){
+  放音(f,f,dur,'sine',vol,t,0.012);
+  放音(f*2,f*2,dur*0.62,'sine',vol*0.3,t,0.01);
+  放音(f*3,f*3,dur*0.34,'sine',vol*0.1,t,0.008);
+}
+// 吃掉: 五声音阶里的软铃, 吃大的音低一点; 连吃不会打架
+var 五声=[261.63,293.66,329.63,392.00,440.00,523.25,587.33,659.25,783.99];
+var 上次铃=0;
+function 吞声(k){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime; k=clamp(k,0,1);
+  var 今=performance.now();                     // 节流用真实时间: 音频时钟在没解锁时停在 0
+  if(今-上次铃<50) return; 上次铃=今;
+  var n=五声[(Math.random()*五声.length)|0]/(1+0.35*k);
+  铃音(n, 1.1, 0.075, t);
+  放音(n*0.5, n*0.5, 1.3, 'sine', 0.04, t, 0.05);
+  放噪(t, 0.3, 900, 0.022, 0.08);
+}
+// 吃到养分: 极轻的一滴水, 带节流, 吃快了也不吵
+var 上次水滴=0;
+function 养分声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  var 今=performance.now();
+  if(今-上次水滴<120) return; 上次水滴=今;
+  放音(720+Math.random()*220, 1160+Math.random()*260, 0.18, 'sine', 0.024, t, 0.005);
+}
+// 被吞: 慢慢陷下去的低音配一层水声, 不再用锯齿刺响
+function 被吞声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(196, 92, 1.5, 'sine', 0.13, t, 0.08);
+  放音(294, 138, 1.2, 'sine', 0.05, t+0.03, 0.1);
+  放音(98, 49, 1.8, 'sine', 0.08, t+0.02, 0.12);
+  放噪(t, 1.2, 520, 0.045, 0.18);
+}
+// 撞病毒: 闷闷的一记低鼓, 落点很软
+function 刺痛声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(150, 84, 0.55, 'sine', 0.11, t, 0.012);
+  放音(225, 126, 0.36, 'sine', 0.04, t, 0.012);
+  放噪(t, 0.34, 620, 0.04, 0.03);
+}
+// 两遘顶住: 极轻的一记闷响
+function 顶住声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放音(112, 92, 0.26, 'sine', 0.055, t, 0.02);
+  放噪(t, 0.18, 420, 0.022, 0.05);
+}
+// 冲刺: 一口气流, 起来慢、退得快
+function 冲刺耗声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  放噪(t, 0.4, 1100, 0.045, 0.07);
+  放音(330, 262, 0.34, 'sine', 0.03, t, 0.06);
+}
+// 进化: 一串上行的软铃
+function 进化声(){
+  var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
+  var 串=[392.00, 523.25, 659.25, 783.99];
+  for(var i=0;i<串.length;i++) 铃音(串[i], 1.35, 0.06, t+i*0.13);
+  放音(196, 196, 1.7, 'sine', 0.045, t, 0.2);
+}
+// 环境垫: 极轻的一层和声, 一直在慢慢呼吸
+function 环境(开){
+  var a=音响(); if(!a) return;
+  if(!环境节点){
+    var g=a.createGain(); g.gain.value=0.0001; g.connect(总线滤);
+    var spec=[[110,0.5],[164.81,0.22],[220.5,0.1]];
+    for(var i=0;i<spec.length;i++){
+      var o=a.createOscillator(); o.type='sine'; o.frequency.value=spec[i][0];
+      var gg=a.createGain(); gg.gain.value=spec[i][1];
+      o.connect(gg); gg.connect(g); o.start();
+    }
+    var lfo=a.createOscillator(), lfoG=a.createGain();
+    lfo.type='sine'; lfo.frequency.value=0.055; lfoG.gain.value=0.3;
+    lfo.connect(lfoG); lfoG.connect(g.gain); lfo.start();
+    环境节点={g:g};
+  }
+  var 目标=(开 && !静音)?0.042:0.0001;
+  环境节点.g.gain.cancelScheduledValues(a.currentTime);
+  环境节点.g.gain.setTargetAtTime(目标, a.currentTime, 0.9);
+}
 // 密度: 场上该有多少养分、多少野细胞。改设置时按新数补/减
 var 细胞基准=40, 养分基准=2400;
 function 目标细胞(){ return Math.max(4, Math.round(细胞基准*SET.density)); }
@@ -365,6 +467,7 @@ function applyMut(m){
   $('#evo').classList.remove('on');
   state='play';
   burst(P.x,P.y,150,26);
+  进化声();
 }
 
 // 被病毒扎到: 两边都损 DNA(病毒也有自己的 DNA, 掉光就消散)
@@ -384,10 +487,6 @@ function 病毒撞(v){
   else { v.v=新; v.m=质量(由体积(新)); }
 }
 
-// 顶住的声音: 闷闷的一下
-function 顶住声(){ var a=醒茶(); if(!a||静音) return; var t=a.currentTime;
-  放音(150, 68, 0.12, 'sine', 0.09, t);
-  放噪(t, 0.09, 700, 1.6, 0.05); }
 function die(from){
   // 被吞的动效: 自己的细胞被吸进那张嘴里, 一圈大浪 + 一片碎片
   if(from){ 吞噬(P.x,P.y,R(P.mass),152,from.x,from.y); 浪花(P.x,P.y,R(P.mass)*1.4,350,5,0.7); }
@@ -395,6 +494,7 @@ function die(from){
   burst(P.x,P.y,350,26);
   if(P.lives>0){ P.lives--; P.mass=Math.max(1,P.mass*0.45); P.invuln=2.4; shake=14; 被吞声(); return; }
   被吞声();  shake=22;
+  环境(false);
   state='over';
   var secs=Math.round((performance.now()-t0)/1000);
   $('#sTime').textContent=secs+'s'; $('#sMass').textContent=P.mass.toFixed(1);
@@ -488,7 +588,7 @@ function update(dt){
     if(Math.hypot(fo.x-P.x,fo.y-P.y)<pr+8){
       var dv=体积(R(P.mass+0.09*P.gainMul*系))-体积(R(P.mass));   // 吃下去的养分也按体积算 DNA
       P.mass=Math.min(MASS_CAP, P.mass+0.09*P.gainMul*系); P.dna+=Math.max(0,dv)*SET.dnaK*P.dnaMul; eatenCount++;
-      burst(fo.x,fo.y,145,2); food[f]=newFood();
+      burst(fo.x,fo.y,145,2); food[f]=newFood(); 养分声();
     }
   }
 
@@ -770,6 +870,7 @@ var sSpkR=$('#sSpkR'), sSpkN=$('#sSpkN'), sSpkW=$('#sSpkW'), sSpkWn=$('#sSpkWn')
 var sDnaR=$('#sDnaR'), sDnaN=$('#sDnaN');
 var sSprR=$('#sSprR'), sSprN=$('#sSprN');
 var sDenR=$('#sDenR'), sDenN=$('#sDenN');
+var sVolR=$('#sVolR'), sVolN=$('#sVolN');
 // 病毒刺的长度可变, 碰到它时算到哪儿: 按刺的 0.76 算(默认 0.34 时正好 1.26 倍)
 function 病毒碰半径(r){ return r*(1+SET.spkLen*0.76); }
 var 设置前='play';
@@ -787,6 +888,7 @@ function 应用设置(存){
   SET.dnaK=clamp(+(+SET.dnaK).toFixed(2),0.02,0.6);
   SET.sprintCost=clamp(+(+SET.sprintCost).toFixed(2),0,0.5);
   SET.density=clamp(+(+SET.density).toFixed(2),0.1,1.5);
+  SET.vol=clamp(+(+SET.vol).toFixed(2),0,1);
   按密度补();   // 拖的时候能当场看到变稀/变密(设置面板开着时游戏是 pause, 也算场上)
   if(SET.maxD<SET.minD+4) SET.maxD=SET.minD+4;
   sMinR.value=SET.minD; sMinN.value=SET.minD; sMaxR.value=SET.maxD; sMaxN.value=SET.maxD;
@@ -801,8 +903,11 @@ function 应用设置(存){
   var 比=Math.pow(旧min/SET.minD,3)*(SET.dnaK/旧K);
   if(isFinite(比) && 比>0) P.need=Math.max(0.5, P.need*比);
   var cs=$('#sSnd'); if(cs) cs.checked=!静音;
+  if(sVolR){ sVolR.value=SET.vol; sVolN.value=SET.vol; }
+  if(总线) 总线.gain.value=静音?0:SET.vol;   // 音量当场生效
+  if(环境节点) 环境(state==='play');
   设置提示();
-  if(存) store('cellSet',{minD:SET.minD,maxD:SET.maxD,spkLen:SET.spkLen,spkWid:SET.spkWid,dnaK:SET.dnaK,sprintCost:SET.sprintCost,density:SET.density,virus:SET.virus,静音:静音});
+  if(存) store('cellSet',{minD:SET.minD,maxD:SET.maxD,spkLen:SET.spkLen,spkWid:SET.spkWid,dnaK:SET.dnaK,sprintCost:SET.sprintCost,density:SET.density,virus:SET.virus,vol:SET.vol,静音:静音});
   上.dnaK=SET.dnaK; 上.minD=SET.minD;
 }
 function 关设置(){ elSet.classList.remove('on'); if(state==='pause') state=(设置前==='play'?'play':'menu'); }
@@ -815,7 +920,9 @@ $('#sClose').onclick=关设置;
 $('#sDef').onclick=function(){ SET.minD=SET_DEF.minD; SET.maxD=SET_DEF.maxD; SET.spkLen=SET_DEF.spkLen; SET.spkWid=SET_DEF.spkWid; SET.dnaK=SET_DEF.dnaK; SET.sprintCost=SET_DEF.sprintCost; SET.density=SET_DEF.density; SET.virus=SET_DEF.virus; 应用设置(true); };
 sMinR.oninput=function(){ SET.minD=+sMinR.value; 应用设置(true); };
 sMaxR.oninput=function(){ SET.maxD=+sMaxR.value; 应用设置(true); };
-$('#sSnd').onchange=function(){ 静音=!this.checked; if(!静音){ 醒茶(); 吞声(0.3); } 应用设置(true); };
+$('#sSnd').onchange=function(){ 静音=!this.checked; if(!静音){ 醒茶(); 吞声(0.3); } 环境(state==='play'); 应用设置(true); };
+sVolR.oninput=function(){ SET.vol=+sVolR.value; 应用设置(true); };
+sVolN.oninput=function(){ var v=+sVolN.value; if(v>=0){ SET.vol=v; 应用设置(true); } };
 sMinN.oninput=function(){ if(+sMinN.value>=6){ SET.minD=+sMinN.value; 应用设置(true); } };
 sMaxN.oninput=function(){ if(+sMaxN.value>=10){ SET.maxD=+sMaxN.value; 应用设置(true); } };
 sSpkR.oninput=function(){ SET.spkLen=+sSpkR.value; 应用设置(true); };
@@ -841,8 +948,8 @@ function loop(){
   requestAnimationFrame(loop);
 }
 
-$('#btnStart').onclick=function(){ 醒茶(); $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
-$('#btnAgain').onclick=function(){ 醒茶(); $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnStart').onclick=function(){ 醒茶(); 环境(true); $('#menu').classList.remove('on'); reset(); state='play'; last=performance.now(); };
+$('#btnAgain').onclick=function(){ 醒茶(); 环境(true); $('#over').classList.remove('on'); reset(); state='play'; last=performance.now(); };
 
 window.pick=function(x,y){  var w=screenToWorld(x,y);
   if(Math.hypot(w.x-P.x,w.y-P.y)<R(P.mass)) return '你的细胞，质量 '+P.mass.toFixed(1)+'，DNA '+Math.floor(P.dna)+'/'+P.need;
@@ -861,6 +968,7 @@ load('cellSet',null).then(function(v){ if(v){ if(v.minD&&v.maxD){ SET.minD=v.min
     if(v.dnaK) SET.dnaK=v.dnaK;
     if(v.sprintCost!=null) SET.sprintCost=v.sprintCost;
     if(v.density) SET.density=v.density;
+    if(v.vol!=null) SET.vol=v.vol;
     if(v.virus) SET.virus=true; }
   if(v&&v.静音) 静音=true;
   应用设置(false); });
